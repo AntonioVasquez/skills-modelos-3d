@@ -11,6 +11,34 @@ Seis comandos para crear modelos 3D para juegos de navegador con three.js, con a
 | `/revisar-modelo` | Control de peso, triángulos, escala y fallos |
 | `/exportar-modelo` | Exporta el `.glb` y lo integra en un juego |
 
+## Ejemplos
+
+Tres naves originales hechas con estas skills, con sus animaciones: disparo, tonel, dash y giro.
+
+### Cernícalo
+
+Alas en flecha invertida y un motor central.
+
+![Cernícalo](docs/cernicalo.png)
+
+![Cernícalo en movimiento](docs/cernicalo.gif)
+
+### Mantarraya
+
+Ala volante con dos motores.
+
+![Mantarraya](docs/mantarraya.png)
+
+![Mantarraya en movimiento](docs/mantarraya.gif)
+
+### Pez Martillo
+
+Morro en T y dos góndolas laterales.
+
+![Pez Martillo](docs/martillo.png)
+
+![Pez Martillo en movimiento](docs/martillo.gif)
+
 ## Instalación
 
 Copia las carpetas de `skills/` en `~/.claude/skills/` y abre una sesión nueva. Cópialas todas: las demás usan la plantilla de `crear-modelo`.
