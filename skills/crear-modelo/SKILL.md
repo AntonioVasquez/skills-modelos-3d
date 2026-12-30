@@ -85,7 +85,7 @@ La plantilla está en `sprites/`: `motor.js` (muñeco 3D pintado a pixel art con
 
 **Construir:** copia los cuatro archivos a la carpeta de trabajo. Cambia `PERSONAJES` en `motor.js` (nombre, clase, grito, materiales de 4 tonos + contorno, colores del aura, `peinado`: picos/largo/coleta, `arma`: espada/baston/arco, `sombrero`, `tunica`, `hombreras`, `carcaj`). Un arma o rasgo nuevo se añade en `construir`; una animación nueva, en `ANIMACIONES` y `pose`. Ajusta en `index.html` el título, la descripción y los tonos de `voz`.
 
-Antes de dibujar, mira la biblioteca de Patch (`pch assets search "<sustantivo>" --type sprite`) si el proyecto usa Patch; si nada sirve, dilo en una línea y dibuja a medida.
+Todo se genera con código. La skill no depende de ningún servicio ni cuenta externos: cualquiera debe poder usarla.
 
 **Probar** (obligatorio):
 1. `node generar.mjs muestra <carpeta-temporal>` y **mira las láminas** (`vistas`, `carga`, `<quien>-abajo`, `<quien>-lado`): la cara se ve de frente y de perfil, nada se sale del cuadro (sobre todo al caer y al cargar), ningún pelo o arma tapa el rostro.
@@ -99,6 +99,16 @@ Antes de dibujar, mira la biblioteca de Patch (`pch assets search "<sustantivo>"
 `catalogo/nuevos.js` trae dos ejemplos de cada uno: limo y esqueleto, roble y cabaña, cofre y poción. Cada función devuelve `{escena, clips}` con `THREE.Group`, frente a -Z y pies en y = 0. Úsalos como patrón (`malla`, `nodo`, `clip`) para escribir los nuevos; las animaciones mueven nodos con nombre. Un enemigo lleva como mínimo reposo, atacar y morir.
 
 Para pixel art de cualquiera de ellos (también escenario y objetos) usa `hojaPixel({escena, clips}, calidad)` de `catalogo/estilos.js`.
+
+## Criaturas con esqueleto y efectos (dragones)
+
+`catalogo/dragones.js` es el patrón para cualquier criatura (bestias, monturas, serpientes, jefes): esqueleto de `THREE.Bone`, piel continua con `tubo` a lo largo de columna, cola y patas, membranas de doble cara para alas, piezas rígidas colgadas de cada hueso y animaciones calculadas con `clip` (reposo, caminar, volar, atacar, aliento, daño, morir). Trae tres ejemplos: Brasa (fuego), Escarcha (hielo) y Musgo (bosque). Parte de él y cambia anatomía, medidas, colores y adornos; no entregues los mismos tres.
+
+**Fuego, hielo, veneno o magia visibles:** bocanadas como mallas con `MeshBasicMaterial` y `userData.luz = true`, colgadas del hueso de la boca, con escala 0 salvo durante el ataque y posición y escala animadas por fotograma (así viajan dentro del `.glb`). `userData.luz` hace que el convertidor les respete el color, sin sombras ni contorno.
+
+**Modelos grandes en pixel art:** devuelve `pixel: 2` (cuadros del doble) y `caja` (THREE.Box3 que abarca alas y efectos). Con calidad alta la hoja puede pasar de 4096 px: avísalo.
+
+Revisa los triángulos (las piezas pequeñas necesitan pocos segmentos) y haz láminas de cada animación, con el efecto visto de lado y entero.
 
 ## Estilos y calidades
 

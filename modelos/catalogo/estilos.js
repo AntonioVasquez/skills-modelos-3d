@@ -133,7 +133,7 @@ function contorno(datos, grosor, color) {
 
 export function convertir(fuente, estilo, calidad) {
   const escena = clone(fuente.escena), clips = fuente.clips;
-  if (estilo === 'pixel') return { escena, clips };
+  if (estilo === 'pixel') return { escena, clips, pixel: fuente.pixel, caja: fuente.caja };
   escena.updateMatrixWorld(true);
   const tam = new THREE.Box3().setFromObject(escena).getSize(new THREE.Vector3()), mayor = Math.max(tam.x, tam.y, tam.z);
   const celdas = CELDAS[estilo][calidad];
@@ -144,14 +144,17 @@ export function convertir(fuente, estilo, calidad) {
     let datos = leer(malla);
     const escala = malla.getWorldScale(new THREE.Vector3()), media = (Math.abs(escala.x) + Math.abs(escala.y) + Math.abs(escala.z)) / 3 || 1;
     const celda = celdas ? mayor / celdas / media : 0, piel = malla.isSkinnedMesh;
-    if (estilo === 'voxel') datos = cubos(datos, celda);
+    if (estilo === 'voxel') datos = cubos(datos, celda * (malla.userData.luz ? 1.6 : 1));
     else if (celda) {
       malla.geometry.computeBoundingBox();
       const t = malla.geometry.boundingBox.getSize(new THREE.Vector3());
       datos = simplificar(datos, Math.min(celda, Math.max(t.x, t.y, t.z) / 4));
     }
     let material;
-    if (estilo === 'realista') {
+    if (malla.userData.luz) {
+      const o = malla.material;
+      material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: o.transparent, opacity: o.opacity });
+    } else if (estilo === 'realista') {
       const o = Array.isArray(malla.material) ? malla.material[0] : malla.material;
       const clave = o.uuid;
       if (!porMaterial.has(clave)) { const m = o.clone(); m.map = m.normalMap = m.roughnessMap = m.metalnessMap = m.emissiveMap = m.aoMap = null; m.vertexColors = true; m.color.set(1, 1, 1); m.emissive?.set(0, 0, 0); porMaterial.set(clave, m); }
@@ -177,7 +180,7 @@ export function convertir(fuente, estilo, calidad) {
     }
     malla.geometry = geometria(datos.vert, datos.indices, piel);
     malla.material = material;
-    if (estilo === 'anime' || estilo === 'neon') {
+    if ((estilo === 'anime' || estilo === 'neon') && !malla.userData.luz) {
       const borde = contorno(datos, mayor / (estilo === 'anime' ? 260 : 210) / media, estilo === 'anime' ? '#1a1020' : '#35f0ff');
       const g = geometria(borde.vert, borde.indices, piel), m = new THREE.MeshBasicMaterial({ vertexColors: true });
       const hijo = piel ? new THREE.SkinnedMesh(g, m) : new THREE.Mesh(g, m);
@@ -186,7 +189,7 @@ export function convertir(fuente, estilo, calidad) {
       else malla.add(hijo);
     }
   }
-  return { escena, clips };
+  return { escena, clips, pixel: fuente.pixel, caja: fuente.caja };
 }
 
 export function triangulos(escena) {
@@ -199,7 +202,7 @@ export function triangulos(escena) {
 const GIROS = { abajo: Math.PI, izquierda: Math.PI / 2, derecha: -Math.PI / 2, arriba: 0 };
 let taller = null;
 export function hojaPixel(fuente, calidad, cuadros = 8) {
-  const lado = LADO_PIXEL[calidad];
+  const lado = LADO_PIXEL[calidad] * (fuente.pixel ?? 1);
   if (!taller) {
     const r = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true });
     r.setClearColor(0, 0);
@@ -223,13 +226,13 @@ export function hojaPixel(fuente, calidad, cuadros = 8) {
     }
     return m;
   };
-  const base = medir(clips[0]), todas = clips.map(medir), tope = base.radio * 1.35;
+  const base = medir(clips[0]), todas = clips.map(medir), tope = fuente.pixel ? Infinity : base.radio * 1.35;
   const alto = Math.max(base.arriba - base.abajo, base.radio);
   const radio = Math.min(tope, Math.max(...todas.map(m => m.radio)));
   const abajo = Math.max(base.abajo - alto * 0.2, Math.min(...todas.map(m => m.abajo)));
-  const arriba = Math.min(base.arriba + alto * 0.35, Math.max(...todas.map(m => m.arriba)));
+  const arriba = Math.min(fuente.pixel ? Infinity : base.arriba + alto * 0.35, Math.max(...todas.map(m => m.arriba)));
   // los modelos planos (naves) se miran más desde arriba
-  const elevacion = base.arriba - base.abajo < base.radio ? 0.85 : 0.35;
+  const elevacion = !fuente.pixel && base.arriba - base.abajo < base.radio ? 0.85 : 0.35;
   const mitad = Math.max(radio, (arriba - abajo) / 2) * 1.08, centro = (arriba + abajo) / 2;
   const cam = new THREE.OrthographicCamera(-mitad, mitad, mitad, -mitad, 0.1, 500);
   cam.position.set(0, centro + 40 * Math.sin(elevacion), 40 * Math.cos(elevacion)); cam.lookAt(0, centro, 0);

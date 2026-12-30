@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Catálogo de estilos</title>
-<meta name="claude:search" content="Héroes, gatos, naves, enemigos, escenario y objetos en realista, anime, low-poly, vóxel, retro, neón y pixel art">
+<meta name="claude:search" content="Héroes, gatos, naves, dragones, enemigos, escenario y objetos en realista, anime, low-poly, vóxel, retro, neón y pixel art">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#20263a;color:#eef1ff;font:13px/1.4 system-ui,sans-serif}
   body{display:grid;grid-template-columns:150px 1fr;grid-template-rows:auto 1fr auto}
@@ -42,6 +42,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ESTILOS, CALIDADES, convertir, triangulos, hojaPixel } from './estilos.js';
 import { NUEVOS } from './nuevos.js';
 import { HEROES } from './heroes3d.js';
+import { DRAGONES } from './dragones.js';
 import { DIRECCIONES, hoja } from './motor.js';
 
 const archivo = n => async () => { const g = await new GLTFLoader().loadAsync(`modelos/${n}.glb`); return { escena: g.scene, clips: g.animations }; };
@@ -51,6 +52,7 @@ const CATALOGO = {
   ...de('Gatos', { mandarina: 'Mandarina', carbon: 'Carbón', nube: 'Nube' }),
   ...de('Naves', { cernicalo: 'Cernícalo', mantarraya: 'Mantarraya', martillo: 'Pez Martillo' }),
   ...NUEVOS,
+  ...DRAGONES,
 };
 const fuentes = {};
 const fuente = async id => fuentes[id] ??= await CATALOGO[id].crear();
@@ -87,7 +89,7 @@ async function mostrar() {
     info.textContent = `${sprite.atlas.cuadro}×${sprite.atlas.cuadro} px · hoja ${sprite.atlas.ancho}×${sprite.atlas.alto}`;
   } else {
     const lista = comparar ? Object.keys(ESTILOS).filter(e => e !== 'pixel') : [estilo];
-    const tam = new THREE.Box3().setFromObject(base.escena, true);
+    const tam = base.caja ?? new THREE.Box3().setFromObject(base.escena, true);
     const dim = tam.getSize(new THREE.Vector3()), medio = tam.getCenter(new THREE.Vector3());
     const paso = Math.max(dim.x, dim.z) * 1.15, columnas = comparar ? 3 : 1;
     lista.forEach((e, k) => {
@@ -148,7 +150,7 @@ const info = Object.assign(document.createElement('span'), { id: 'info' });
 
 function botonesAnim(clips) {
   anims.replaceChildren();
-  for (const c of clips) boton(anims, c.name === 'dano' ? 'daño' : c.name, () => { estado.clip = c.name; reproducir(); marcar(); }, { clip: c.name });
+  for (const c of clips) boton(anims, c.name === 'dano' ? 'daño' : c.name === 'aliento' ? '🔥 aliento' : c.name, () => { estado.clip = c.name; reproducir(); marcar(); }, { clip: c.name });
   anims.append(bajar, info);
 }
 function marcar() {
