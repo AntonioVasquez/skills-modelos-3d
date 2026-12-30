@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Catálogo de estilos</title>
-<meta name="claude:search" content="Héroes, gatos, naves, dragones, enemigos, escenario y objetos en realista, anime, low-poly, vóxel, retro, neón y pixel art">
+<meta name="claude:search" content="Héroes, gatos, naves, dragones, enemigos, escenario y objetos en realista, anime, low-poly, vóxel, retro, neón, pixel art y pixel plano">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#20263a;color:#eef1ff;font:13px/1.4 system-ui,sans-serif}
   body{display:grid;grid-template-columns:150px 1fr;grid-template-rows:auto 1fr auto}
@@ -39,7 +39,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { ESTILOS, CALIDADES, convertir, triangulos, hojaPixel } from './estilos.js';
+import { ESTILOS, CALIDADES, convertir, triangulos, hojaPixel, esSprite } from './estilos.js';
 import { NUEVOS } from './nuevos.js';
 import { HEROES } from './heroes3d.js';
 import { DRAGONES } from './dragones.js';
@@ -79,16 +79,16 @@ async function mostrar() {
   escena.remove(grupo); grupo = new THREE.Group(); escena.add(grupo);
   rotulos.forEach(r => r.el.remove()); rotulos = []; mezcladores = []; modelos = [];
   if (!base.clips.some(c => c.name === estado.clip)) estado.clip = base.clips[0]?.name ?? null;
-  const esPixel = estilo === 'pixel' && !comparar;
+  const esPixel = esSprite(estilo) && !comparar;
   pixel.style.display = esPixel ? 'flex' : 'none'; renderer.domElement.style.visibility = esPixel ? 'hidden' : 'visible';
 
   if (esPixel) {
-    sprite = sprite?.clave === `${id}/${calidad}` ? sprite : { clave: `${id}/${calidad}`, ...pintar(id, base, calidad) };
+    sprite = sprite?.clave === `${id}/${calidad}/${estilo}` ? sprite : { clave: `${id}/${calidad}/${estilo}`, ...pintar(id, base, calidad, estilo) };
     const h = document.getElementById('hoja'); h.width = sprite.atlas.ancho; h.height = sprite.atlas.alto;
     h.getContext('2d').drawImage(sprite.lienzo, 0, 0);
     info.textContent = `${sprite.atlas.cuadro}×${sprite.atlas.cuadro} px · hoja ${sprite.atlas.ancho}×${sprite.atlas.alto}`;
   } else {
-    const lista = comparar ? Object.keys(ESTILOS).filter(e => e !== 'pixel') : [estilo];
+    const lista = comparar ? Object.keys(ESTILOS).filter(e => !esSprite(e)) : [estilo];
     const tam = base.caja ?? new THREE.Box3().setFromObject(base.escena, true);
     const dim = tam.getSize(new THREE.Vector3()), medio = tam.getCenter(new THREE.Vector3());
     const paso = Math.max(dim.x, dim.z) * 1.15, columnas = comparar ? 3 : 1;
@@ -117,7 +117,8 @@ async function mostrar() {
   botonesAnim(base.clips); marcar();
 }
 
-function pintar(id, base, calidad) {
+function pintar(id, base, calidad, estilo = 'pixel') {
+  if (estilo === 'plano') return hojaPixel(base, calidad, 8, true);
   if (CATALOGO[id].grupo !== 'Héroes' || calidad !== 'media') return hojaPixel(base, calidad);
   const h = hoja(id), lienzo = document.createElement('canvas');        // los héroes a 64 px usan su pixel art original
   lienzo.width = h.ancho; lienzo.height = h.alto; lienzo.getContext('2d').putImageData(new ImageData(h.datos, h.ancho, h.alto), 0, 0);
@@ -143,7 +144,7 @@ for (const [id, m] of Object.entries(CATALOGO)) {
   boton(lista, m.nombre, () => { estado.id = id; mostrar(); }, { id });
 }
 for (const [k, n] of Object.entries(ESTILOS)) boton(barra, n, () => { estado.estilo = k; estado.comparar = false; mostrar(); }, { estilo: k });
-boton(barra, 'Comparar todos', () => { estado.comparar = !estado.comparar; if (estado.estilo === 'pixel') estado.estilo = 'realista'; mostrar(); }, { comparar: '1' });
+boton(barra, 'Comparar todos', () => { estado.comparar = !estado.comparar; if (esSprite(estado.estilo)) estado.estilo = 'realista'; mostrar(); }, { comparar: '1' });
 barra.append(Object.assign(document.createElement('span'), { className: 'sep' }));
 for (const [k, n] of Object.entries(CALIDADES)) boton(barra, n, () => { estado.calidad = k; mostrar(); }, { calidad: k });
 const info = Object.assign(document.createElement('span'), { id: 'info' });
@@ -175,10 +176,10 @@ bajar.onclick = async () => {
     const { id, estilo, calidad, comparar } = estado, nombre = `${id}-${comparar ? 'todos' : estilo}-${calidad}`;
     bajar.disabled = true;
     const archivos = {};
-    if (estilo === 'pixel' && !comparar) {
+    if (esSprite(estilo) && !comparar) {
       archivos[`${nombre}.png`] = await png(sprite.lienzo);
       archivos[`${nombre}.json`] = new TextEncoder().encode(JSON.stringify(sprite.atlas, null, 1));
-    } else for (const e of comparar ? Object.keys(ESTILOS).filter(e => e !== 'pixel') : [estilo]) archivos[`${id}-${e}-${calidad}.glb`] = await glb(id, e, calidad);
+    } else for (const e of comparar ? Object.keys(ESTILOS).filter(e => !esSprite(e)) : [estilo]) archivos[`${id}-${e}-${calidad}.glb`] = await glb(id, e, calidad);
     let [archivoFinal] = Object.keys(archivos), datos = archivos[archivoFinal];
     if (descargas || Object.keys(archivos).length > 1) {
       const { zipSync } = await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js');
@@ -208,7 +209,7 @@ let tiempo = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(reloj.getDelta(), 0.05); tiempo += dt;
   mezcladores.forEach(m => m.update(dt));
-  if (estado.estilo === 'pixel' && !estado.comparar && sprite) {
+  if (esSprite(estado.estilo) && !estado.comparar && sprite) {
     const a = sprite.atlas.animaciones[estado.clip] ?? Object.values(sprite.atlas.animaciones)[0];
     const lado = sprite.atlas.cuadro, i = Math.floor(tiempo * a.fps) % a.cuadros;
     vistas.forEach((c, k) => {

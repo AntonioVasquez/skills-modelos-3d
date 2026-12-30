@@ -16,7 +16,7 @@ No escribas código antes de terminar. El usuario siempre puede escribir su prop
 
 **Paso 1 — Qué es**
 - ¿Un modelo de qué? Personaje o enemigo / Vehículo o nave / Escenario / Objeto o arma
-- ¿Qué estilo? Realista / Anime / Low-poly / Pixel art (en "Other": vóxel, retro 32 bits, neón, o "todos")
+- ¿Qué estilo? Realista / Anime / Low-poly / Pixel art (en "Other": HD-2D, pixel plano, vóxel, retro 32 bits, neón, o "todos")
 - ¿Cuántas variantes? 1 / 2 / 3
 
 Si piden pixel art, sprites, 2D o 2.5D, deja estas preguntas y sigue la sección **Sprites pixel art**.
@@ -94,6 +94,17 @@ Todo se genera con código. La skill no depende de ningún servicio ni cuenta ex
 
 **Entregar:** los PNG y JSON, la demo como artifact privado (`index.html`, `motor.js`, `sprite2d5.js`, con la capacidad `downloads`), un ejemplo corto con `Sprite25D` y qué comprobaste y qué no. Si piden un grito o una transformación al estilo de una serie conocida, haz el efecto genérico con diseño propio y dilo.
 
+## Mundo HD-2D (sprites pixel art en escenarios 3D)
+
+Para quien pida HD-2D, "pixel art con luces 3D" o enseñe capturas así. `hd2d/` es una demo jugable: tres escenarios (cueva, ruinas, bosque), héroe en 4 direcciones, ataque, enemigos, brillo, desenfoque de maqueta, viñeta, sombras y partículas.
+
+Copia juntos en la carpeta de trabajo: `hd2d/{index.html,escenas.js}`, `sprites/{motor.js,sprite2d5.js}` y `catalogo/{estilos.js,nuevos.js,dragones.js}`.
+
+- Un escenario nuevo es una función en `escenas.js`: suelo pintado píxel a píxel (`suelo`), geometría con `uvMundo` (24 px de textura por unidad), luces, obstáculos, enemigos y color de cielo y niebla.
+- Los enemigos son hojas sacadas de modelos 3D con `hojaPixel`; añade entradas en `ENEMIGOS`.
+- Las capturas de referencia sirven para el ambiente (paleta, luz, cámara); los personajes, mapas y diseños son propios.
+- Di que no iguala un juego comercial con arte hecho a mano. Controles solo de teclado.
+
 ## Enemigos, escenario y objetos
 
 `catalogo/nuevos.js` trae dos ejemplos de cada uno: limo y esqueleto, roble y cabaña, cofre y poción. Cada función devuelve `{escena, clips}` con `THREE.Group`, frente a -Z y pies en y = 0. Úsalos como patrón (`malla`, `nodo`, `clip`) para escribir los nuevos; las animaciones mueven nodos con nombre. Un enemigo lleva como mínimo reposo, atacar y morir.
@@ -116,6 +127,7 @@ Revisa los triángulos (las piezas pequeñas necesitan pocos segmentos) y haz l�
 
 - `convertir(fuente, estilo, calidad)`: estilos `realista`, `anime`, `lowpoly`, `voxel`, `retro`, `neon`; calidades `alta`, `media`, `baja`.
 - `hojaPixel(fuente, calidad)`: hoja de sprites en 4 direcciones a 96, 64 o 32 px.
+- `hojaPixel(fuente, calidad, 8, true)`: **pixel plano**, sin sombreado, con paleta de 20, 14 o 9 colores, líneas donde una parte tapa a otra y contorno de un color. Es para quien pida pixel art plano, 2D clásico o sin sombras; mira la lámina: ojos y dientes deben seguir viéndose.
 - `heroes3d.js` convierte los muñecos de `sprites/motor.js` en modelos 3D animados.
 
 Si piden varios estilos o "todos", no modeles cada versión a mano: haz un modelo bueno y conviértelo. Para entregar la galería, copia `catalogo/` y `sprites/motor.js` a la misma carpeta y cambia `CATALOGO` en `index.html` (los `.glb` propios van en `modelos/`).

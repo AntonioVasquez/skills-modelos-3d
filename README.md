@@ -1,6 +1,6 @@
 # Skills de Claude Code para modelos 3D
 
-Seis comandos para crear modelos 3D y personajes pixel art 2.5D para juegos de navegador con three.js, con animaciones, exportación a `.glb` y hojas de sprites.
+Seis comandos para crear modelos 3D y personajes pixel art 2.5D para juegos de navegador con three.js, con animaciones, exportación a `.glb` y hojas de sprites. También monta mundos HD-2D: sprites pixel art en escenarios 3D.
 
 | Comando | Para qué sirve |
 |---|---|
@@ -55,6 +55,7 @@ Son **ejemplos** de lo que se ha creado con los comandos, no un catálogo cerrad
 |---|---|
 | [`modelos/naves`](modelos/naves) | Cernícalo, Mantarraya y Pez Martillo en `.glb`, con su visor |
 | [`modelos/gatos`](modelos/gatos) | Mandarina, Carbón y Nube en `.glb`, con su visor |
+| [`modelos/hd2d`](modelos/hd2d) | Demo jugable HD-2D: sprites pixel art en escenarios 3D (cueva, ruinas y bosque). Sírvela con un servidor local, por ejemplo `python -m http.server` |
 | [`modelos/dragones`](modelos/dragones) | Brasa (fuego), Escarcha (hielo) y Musgo (bosque) en `.glb`, con vuelo y aliento visible |
 | [`modelos/heroes-pixel`](modelos/heroes-pixel) | Guerrero, maga y arquero: hojas PNG + JSON, demo 2.5D y `Sprite25D` |
 
@@ -66,7 +67,7 @@ python -m http.server 8000 --bind 127.0.0.1
 
 ## Estilos y calidades
 
-El catálogo (`modelos/catalogo`) muestra 18 modelos, entre ellos tres dragones, entre ellos enemigos (limo, esqueleto), escenario (roble, cabaña) y objetos (cofre, poción), en realista, anime, low-poly, vóxel, retro 32 bits, neón y pixel art, con calidad alta, media y baja. Exporta `.glb` animados y hojas de sprites.
+El catálogo (`modelos/catalogo`) muestra 18 modelos, entre ellos tres dragones, enemigos (limo, esqueleto), escenario (roble, cabaña) y objetos (cofre, poción), en realista, anime, low-poly, vóxel, retro 32 bits, neón, pixel art y pixel plano, con calidad alta, media y baja. Exporta `.glb` animados y hojas de sprites.
 
 Columnas: realista, anime, low-poly, vóxel, retro y neón.
 

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aventura HD-2D</title>
+<meta name="claude:search" content="Plantilla jugable HD-2D: sprites pixel art en un mundo 3D con luces, brillo y desenfoque; cueva, ruinas y bosque">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#f4ecd8;font:13px/1.4 system-ui,sans-serif}
+  canvas{display:block}
+  #menu{position:fixed;top:10px;right:10px;display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:70%}
+  button{font:inherit;color:inherit;background:#14121ccc;border:1px solid #b9a26a;border-radius:4px;padding:4px 10px;cursor:pointer}
+  button.activo{background:#c99318;color:#1c1400}
+  #vida{position:fixed;top:8px;left:12px;font-size:26px;letter-spacing:3px;color:#ff6a4a;text-shadow:0 2px 3px #000}
+  #ayuda{position:fixed;bottom:8px;left:12px;text-shadow:0 1px 2px #000}
+  .barra{position:fixed;width:54px;height:5px;margin-left:-27px;background:#160c0c;border:1px solid #e8d8a8;border-radius:2px;pointer-events:none}
+  .barra i{display:block;height:100%;background:linear-gradient(90deg,#ffd84a,#ff5a4a)}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="vida"></div>
+<div id="menu"></div>
+<div id="ayuda">Moverse: WASD o flechas · Atacar: espacio o J · Escenario: 1, 2, 3</div>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ESCENARIOS } from './escenas.js';
+import { hoja, PERSONAJES } from './motor.js';
+import { Sprite25D } from './sprite2d5.js';
+import { hojaPixel } from './estilos.js';
+import { NUEVOS } from './nuevos.js';
+import { DRAGONES } from './dragones.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+document.body.prepend(renderer.domElement);
+const escena = new THREE.Scene(), camara = new THREE.PerspectiveCamera(28, 1, 1, 120);
+
+// brillo, luego desenfoque de maqueta (arriba y abajo), viñeta y color
+const compositor = new EffectComposer(renderer);
+compositor.addPass(new RenderPass(escena, camara));
+const brillo = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.5, 0.82);
+compositor.addPass(brillo);
+const lente = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2() } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 texel; varying vec2 vUv;
+    void main(){
+      float r = smoothstep(0.17, 0.5, abs(vUv.y - 0.5)) * 4.5;
+      vec3 c = texture2D(tDiffuse, vUv).rgb; float n = 1.0;
+      if (r > 0.3) for (int i = 1; i <= 16; i++) {
+        float a = float(i) * 2.39996, d = sqrt(float(i) / 16.0) * r;
+        c += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * d * texel).rgb; n += 1.0;
+      }
+      c /= n;
+      float g = dot(c, vec3(0.3, 0.6, 0.1));
+      c = mix(vec3(g), c, 1.12);
+      c *= 1.0 - 0.65 * smoothstep(0.35, 0.95, length((vUv - 0.5) * vec2(1.15, 1.0)));
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+});
+compositor.addPass(lente);
+compositor.addPass(new OutputPass());
+
+function medir() {
+  renderer.setSize(innerWidth, innerHeight);
+  compositor.setPixelRatio(renderer.getPixelRatio()); compositor.setSize(innerWidth, innerHeight);
+  lente.uniforms.texel.value.set(renderer.getPixelRatio() / innerWidth, renderer.getPixelRatio() / innerHeight).multiplyScalar(innerHeight / 700);
+  camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix();
+}
+addEventListener('resize', medir); medir();
+
+// ---------- sprites ----------
+function deHoja(lienzo, atlas, alto) {
+  const t = new THREE.CanvasTexture(lienzo);
+  const s = new Sprite25D(THREE, t, atlas, alto);
+  return s;
+}
+const hojasHeroe = {};
+function heroeSprite(quien) {
+  const h = hojasHeroe[quien] ??= (() => {
+    const r = hoja(quien), c = document.createElement('canvas'); c.width = r.ancho; c.height = r.alto;
+    c.getContext('2d').putImageData(new ImageData(r.datos, r.ancho, r.alto), 0, 0);
+    return { lienzo: c, atlas: r.atlas };
+  })();
+  return deHoja(h.lienzo, h.atlas, 2.7);
+}
+// enemigos: sprites sacados de los modelos 3D del catálogo
+const ENEMIGOS = {
+  limo: { crear: NUEVOS.limo.crear, alto: 2.6, vida: 3, vel: 1.1 },
+  esqueleto: { crear: NUEVOS.esqueleto.crear, alto: 3, vida: 4, vel: 1.3 },
+  dragon: { crear: DRAGONES.brasa.crear, alto: 6.4, vida: 9, vel: 0.9, cuadros: ['reposo', 'caminar', 'atacar', 'morir'] },
+};
+const hojasEnemigo = {};
+function enemigoSprite(tipo) {
+  const h = hojasEnemigo[tipo] ??= (() => {
+    const info = ENEMIGOS[tipo], fuente = info.crear();
+    if (info.cuadros) fuente.clips = fuente.clips.filter(c => info.cuadros.includes(c.name));
+    const { lienzo, atlas } = hojaPixel(fuente, 'media');
+    for (const n of ['atacar', 'morir']) if (atlas.animaciones[n]) atlas.animaciones[n].bucle = false;
+    return { lienzo, atlas, alto: info.alto };
+  })();
+  return deHoja(h.lienzo, h.atlas, h.alto);
+}
+const texSombra = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, '#000c'); r.addColorStop(1, '#0000'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+function sombra(radio) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(radio * 2, radio * 1.4), new THREE.MeshBasicMaterial({ map: texSombra, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.03; return m;
+}
+
+// ---------- efectos ----------
+const efectos = [];
+function efecto(objeto, dura, paso) { escena.add(objeto); efectos.push({ objeto, dura, t: 0, paso }); }
+const aditivo = (color, o = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, ...o });
+function tajo(pos, angulo) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.5, 32, 1, -1.25, 2.5), aditivo(new THREE.Color('#bfe0ff').multiplyScalar(2)));
+  m.rotation.set(-Math.PI / 2, 0, angulo); m.position.copy(pos).y = 0.7;
+  efecto(m, 0.22, k => { m.material.opacity = 1 - k; m.scale.setScalar(0.8 + k * 0.45); m.rotation.z = angulo + 0.9 - k * 1.8; });
+}
+function golpe(pos, color) {
+  const g = new THREE.Group(); g.position.copy(pos).y += 0.9;
+  const c = new THREE.Color(color).multiplyScalar(3);
+  for (let i = 0; i < 9; i++) {
+    const r = new THREE.Mesh(new THREE.PlaneGeometry(0.07 + Math.random() * 0.08, 1 + Math.random() * 1.4), aditivo(c));
+    r.rotation.z = i / 9 * Math.PI * 2 + Math.random() * 0.4; g.add(r);
+  }
+  const l = new THREE.PointLight(color, 30, 7); g.add(l);
+  efecto(g, 0.25, k => { g.scale.setScalar(0.3 + k * 1.1); g.children.forEach(o => { if (o.material) o.material.opacity = 1 - k; }); l.intensity = 30 * (1 - k); });
+}
+let motas = null;
+function particulas({ color, n, sube, tam }) {
+  const pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) pos.set([(Math.random() - 0.5) * 24, Math.random() * 4, (Math.random() - 0.5) * 18], i * 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ color: new THREE.Color(color).multiplyScalar(2), size: tam, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  p.userData = { sube }; return p;
+}
+
+// ---------- partida ----------
+let mundo = null, heroe = null, enemigos = [], actual = 'cueva', quien = 'guerrero', vida = 5, invulnerable = 0;
+const pulsadas = new Set(), pos = new THREE.Vector3(), mira = new THREE.Vector3();
+
+function cargar(id) {
+  actual = id;
+  enemigos.forEach(e => e.barra.remove()); enemigos = []; efectos.length = 0;
+  escena.clear();
+  mundo = ESCENARIOS[id].crear();
+  escena.add(mundo.grupo);
+  escena.background = new THREE.Color(mundo.cielo);
+  escena.fog = new THREE.Fog(mundo.cielo, ...mundo.niebla);
+  escena.add(new THREE.HemisphereLight(mundo.ambiente[0], mundo.ambiente[1], mundo.ambiente[2]));
+  if (mundo.sol) {
+    const s = new THREE.DirectionalLight(mundo.sol.color, mundo.sol.fuerza); s.position.set(...mundo.sol.pos);
+    s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.03;
+    Object.assign(s.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18 }); escena.add(s);
+  }
+  motas = particulas(mundo.particulas); escena.add(motas);
+  pos.set(0, 0, 2); mira.copy(pos); vida = 5; invulnerable = 0; pintarVida();
+  ponerHeroe(quien);
+  for (const [tipo, x, z] of mundo.enemigos) {
+    const info = ENEMIGOS[tipo], s = enemigoSprite(tipo), barra = document.createElement('div');
+    barra.className = 'barra'; barra.innerHTML = '<i></i>'; document.body.append(barra);
+    s.objeto.position.set(x, 0, z); s.objeto.add(sombra(info.alto * 0.18)); escena.add(s.objeto);
+    enemigos.push({ tipo, info, s, barra, vida: info.vida, casa: new THREE.Vector3(x, 0, z), muerto: 0, golpeado: 0, espera: 1, empuje: new THREE.Vector3() });
+  }
+  marcar();
+}
+function ponerHeroe(q) {
+  quien = q;
+  if (heroe) escena.remove(heroe.objeto);
+  heroe = heroeSprite(q); heroe.objeto.add(sombra(0.55)); heroe.objeto.position.copy(pos); escena.add(heroe.objeto);
+  heroe.alTerminar = a => { if (a === 'atacar' || a === 'dano') heroe.poner('reposo'); if (a === 'caer') cargar(actual); };
+  marcar();
+}
+const libre = (x, z) => Math.abs(x) < 11.5 && z > -9 && z < 8 && !mundo.obstaculos.some(o => x > o.x0 - 0.25 && x < o.x1 + 0.25 && z > o.z0 - 0.2 && z < o.z1 + 0.2);
+function avanzar(p, dx, dz) { if (libre(p.x + dx, p.z)) p.x += dx; if (libre(p.x, p.z + dz)) p.z += dz; }
+const VECTOR = { abajo: [0, 1], arriba: [0, -1], izquierda: [-1, 0], derecha: [1, 0] };
+const haciaDir = (x, z) => Math.abs(x) > Math.abs(z) ? (x > 0 ? 'derecha' : 'izquierda') : (z > 0 ? 'abajo' : 'arriba');
+
+function atacar() {
+  if (['atacar', 'dano', 'caer'].includes(heroe.anim)) return;
+  heroe.poner('atacar', heroe.dir, true);
+  const [dx, dz] = VECTOR[heroe.dir];
+  tajo(pos, Math.atan2(-dz, dx));
+  for (const e of enemigos) {
+    if (e.muerto) continue;
+    const v = e.s.objeto.position.clone().sub(pos), d = v.length(), alcance = 1.6 + e.info.alto * 0.18;
+    if (d > alcance || (d > 0.6 && (v.x * dx + v.z * dz) / d < 0.35)) continue;
+    e.vida--; e.golpeado = 0.18; e.empuje.copy(v).normalize().multiplyScalar(5);
+    golpe(e.s.objeto.position, '#ffb050');
+    if (e.vida <= 0) { e.muerto = 0.001; if (e.s.atlas.animaciones.morir) e.s.poner('morir', e.s.dir, true); }
+  }
+}
+function herir(desde) {
+  if (invulnerable > 0 || heroe.anim === 'caer') return;
+  invulnerable = 1.2; vida--; pintarVida();
+  golpe(pos, '#ff3a3a');
+  heroe.poner(vida > 0 ? 'dano' : 'caer', heroe.dir, true);
+  const v = pos.clone().sub(desde).setY(0).normalize(); avanzar(pos, v.x * 0.6, v.z * 0.6);
+}
+function pintarVida() { document.getElementById('vida').textContent = '♦'.repeat(Math.max(0, vida)) + '♢'.repeat(5 - Math.max(0, vida)); }
+
+const menu = document.getElementById('menu');
+for (const [id, m] of Object.entries(ESCENARIOS)) boton(m.nombre, () => cargar(id), { escenario: id });
+for (const [id, p] of Object.entries(PERSONAJES)) boton(p.nombre, () => ponerHeroe(id), { quien: id });
+function boton(texto, alPulsar, datos) {
+  const b = document.createElement('button'); b.textContent = texto; Object.assign(b.dataset, datos);
+  b.onclick = () => { alPulsar(); b.blur(); }; menu.append(b);
+}
+function marcar() { for (const b of menu.children) b.classList.toggle('activo', b.dataset.escenario === actual || b.dataset.quien === quien); }
+
+const TECLAS = { KeyW: 'arriba', ArrowUp: 'arriba', KeyS: 'abajo', ArrowDown: 'abajo', KeyA: 'izquierda', ArrowLeft: 'izquierda', KeyD: 'derecha', ArrowRight: 'derecha' };
+addEventListener('keydown', ev => {
+  if (TECLAS[ev.code]) pulsadas.add(TECLAS[ev.code]);
+  else if (ev.code === 'Space' || ev.code === 'KeyJ') atacar();
+  else if (/^Digit[123]$/.test(ev.code)) cargar(Object.keys(ESCENARIOS)[ev.code.at(-1) - 1]);
+  else return;
+  ev.preventDefault();
+});
+addEventListener('keyup', ev => pulsadas.delete(TECLAS[ev.code]));
+addEventListener('blur', () => pulsadas.clear());
+
+const reloj = new THREE.Clock(), v = new THREE.Vector3();
+let tiempo = 0;
+function paso(dt) {
+  tiempo += dt; invulnerable = Math.max(0, invulnerable - dt);
+  const ocupado = ['atacar', 'dano', 'caer'].includes(heroe.anim);
+  let mx = pulsadas.has('derecha') - pulsadas.has('izquierda'), mz = pulsadas.has('abajo') - pulsadas.has('arriba');
+  if (!ocupado) {
+    if (mx || mz) {
+      const n = Math.hypot(mx, mz); avanzar(pos, mx / n * 4 * dt, mz / n * 4 * dt);
+      heroe.poner('caminar', mz && !mx ? haciaDir(0, mz) : haciaDir(mx, 0));
+    } else heroe.poner('reposo');
+  }
+  heroe.objeto.position.copy(pos);
+  heroe.sprite.material.opacity = invulnerable > 0 && Math.sin(tiempo * 40) > 0 ? 0.35 : 1;
+
+  for (const e of enemigos) {
+    const p = e.s.objeto.position, a = e.s.atlas.animaciones;
+    if (e.muerto) {
+      e.muerto += dt; e.s.sprite.material.opacity = Math.max(0, 1 - (e.muerto - 1.1) * 1.5);
+      if (e.muerto > 5) { e.muerto = 0; e.vida = e.info.vida; p.copy(e.casa); e.s.sprite.material.opacity = 1; e.s.poner('reposo', 'abajo', true); }
+    } else {
+      avanzar(p, e.empuje.x * dt, e.empuje.z * dt); e.empuje.multiplyScalar(Math.exp(-9 * dt));
+      e.golpeado = Math.max(0, e.golpeado - dt); e.espera = Math.max(0, e.espera - dt);
+      v.copy(pos).sub(p); const d = v.length(), alcance = 0.7 + e.info.alto * 0.18, dir = haciaDir(v.x, v.z);
+      if (e.s.anim === 'atacar' && !e.s.terminado) { if (e.pega && e.s.tiempo > 0.4) { e.pega = false; if (d < alcance + 0.3) herir(p); } }
+      else if (d < alcance && e.espera === 0 && a.atacar) { e.espera = 1.8; e.pega = true; e.s.poner('atacar', dir, true); }
+      else if (d < 7 && d > alcance * 0.85) { avanzar(p, v.x / d * e.info.vel * dt, v.z / d * e.info.vel * dt); e.s.poner(a.caminar ? 'caminar' : a.saltar ? 'saltar' : 'reposo', dir); }
+      else e.s.poner('reposo', d < 7 ? dir : e.s.dir);
+    }
+    e.s.sprite.material.color.setScalar(e.golpeado > 0 ? 3 : 1);
+    e.s.actualizar(dt, camara);
+    v.set(p.x, e.info.alto * 0.62, p.z).project(camara);
+    Object.assign(e.barra.style, { left: `${(v.x + 1) / 2 * innerWidth}px`, top: `${(1 - v.y) / 2 * innerHeight}px`, display: e.muerto ? 'none' : 'block' });
+    e.barra.firstChild.style.width = `${Math.max(0, e.vida / e.info.vida) * 100}%`;
+  }
+
+  // cámara inclinada que sigue al héroe
+  mira.lerp(pos, 1 - Math.exp(-5 * dt));
+  const lejos = Math.max(1, 1.25 / camara.aspect);
+  camara.position.set(mira.x, mira.y + 14.5 * lejos, mira.z + 18.5 * lejos); camara.lookAt(mira.x, 0.9, mira.z);
+  heroe.actualizar(dt, camara);
+
+  for (let i = efectos.length - 1; i >= 0; i--) {
+    const f = efectos[i]; f.t += dt;
+    if (f.t >= f.dura) { escena.remove(f.objeto); efectos.splice(i, 1); } else f.paso(f.t / f.dura);
+  }
+  const q = motas.geometry.attributes.position;
+  for (let i = 0; i < q.count; i++) {
+    let y = q.getY(i) + motas.userData.sube * dt; if (y > 4.5) y = 0.1;
+    q.setXYZ(i, q.getX(i) + Math.sin(tiempo + i) * dt * 0.15, y, q.getZ(i));
+  }
+  q.needsUpdate = true;
+  mundo.actualizar(tiempo);
+}
+
+cargar('cueva');
+renderer.setAnimationLoop(() => { paso(Math.min(reloj.getDelta(), 0.05)); compositor.render(); });
+window.juego = { cargar, ponerHeroe, atacar, paso, compositor, pos, pulsadas, efectos, get enemigos() { return enemigos; }, get heroe() { return heroe; }, get vida() { return vida; } };
+</script>
+</body>
+</html>

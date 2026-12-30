@@ -2,7 +2,10 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
-export const ESTILOS = { realista: 'Realista', anime: 'Anime', lowpoly: 'Low-poly', voxel: 'Vóxel', retro: 'Retro 32 bits', neon: 'Neón', pixel: 'Pixel art' };
+export const ESTILOS = { realista: 'Realista', anime: 'Anime', lowpoly: 'Low-poly', voxel: 'Vóxel', retro: 'Retro 32 bits', neon: 'Neón', pixel: 'Pixel art', plano: 'Pixel plano' };
+// estos dos se entregan como hojas de sprites (hojaPixel), no como .glb
+export const esSprite = estilo => estilo === 'pixel' || estilo === 'plano';
+const PALETA = { alta: 20, media: 14, baja: 9 };   // colores de cada sprite plano
 export const CALIDADES = { alta: 'Alta', media: 'Media', baja: 'Baja' };
 export const LADO_PIXEL = { alta: 96, media: 64, baja: 32 };
 // celdas a lo largo del lado mayor del modelo: cuantas menos, más simple (0 = sin tocar)
@@ -135,6 +138,15 @@ export function convertir(fuente, estilo, calidad) {
   const escena = clone(fuente.escena), clips = fuente.clips;
   if (estilo === 'pixel') return { escena, clips, pixel: fuente.pixel, caja: fuente.caja };
   escena.updateMatrixWorld(true);
+  if (estilo === 'plano') {       // mismo color que el original, sin luces ni texturas
+    escena.traverse(o => {
+      if (!o.isMesh) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material, { vert, indices } = leer(o);
+      o.geometry = geometria(vert, indices, o.isSkinnedMesh);
+      o.material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: m.transparent, opacity: m.opacity, side: m.side });
+    });
+    return { escena, clips, pixel: fuente.pixel, caja: fuente.caja };
+  }
   const tam = new THREE.Box3().setFromObject(escena).getSize(new THREE.Vector3()), mayor = Math.max(tam.x, tam.y, tam.z);
   const celdas = CELDAS[estilo][calidad];
   const mallas = []; escena.traverse(o => { if (o.isMesh) mallas.push(o); });
@@ -201,7 +213,8 @@ export function triangulos(escena) {
 // Pixel art: fotografía el modelo en 4 direcciones y cada animación, con paleta reducida y contorno.
 const GIROS = { abajo: Math.PI, izquierda: Math.PI / 2, derecha: -Math.PI / 2, arriba: 0 };
 let taller = null;
-export function hojaPixel(fuente, calidad, cuadros = 8) {
+export function hojaPixel(fuente, calidad, cuadros = 8, plano = false) {
+  if (plano) fuente = convertir(fuente, 'plano', calidad);
   const lado = LADO_PIXEL[calidad] * (fuente.pixel ?? 1);
   if (!taller) {
     const r = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true });
@@ -239,6 +252,10 @@ export function hojaPixel(fuente, calidad, cuadros = 8) {
   const filas = clips.length * 4, hoja = document.createElement('canvas');
   hoja.width = lado * cuadros; hoja.height = lado * filas;
   const g = hoja.getContext('2d', { willReadFrequently: true });
+  // para el pixel plano: una segunda foto con la profundidad, que marca dónde una parte tapa a otra
+  const hondo = plano ? Object.assign(document.createElement('canvas'), { width: hoja.width, height: hoja.height }).getContext('2d', { willReadFrequently: true }) : null;
+  const profundidad = new THREE.MeshDepthMaterial();
+  if (plano) { cam.near = 40 - mitad * 3; cam.far = 40 + mitad * 3; cam.updateProjectionMatrix(); }
   const atlas = { cuadro: lado, ancho: hoja.width, alto: hoja.height, ancla: [lado / 2, Math.round(lado / 2 + (centro / (mitad * 2)) * lado)], direcciones: Object.keys(GIROS), animaciones: {} };
   let fila = 0;
   for (const clip of clips) {
@@ -249,11 +266,13 @@ export function hojaPixel(fuente, calidad, cuadros = 8) {
         poner(clip, clip.duration * i / cuadros);
         taller.render(mundo, cam);
         g.drawImage(taller.domElement, i * lado, fila * lado);
+        if (hondo) { mundo.overrideMaterial = profundidad; taller.render(mundo, cam); hondo.drawImage(taller.domElement, i * lado, fila * lado); mundo.overrideMaterial = null; }
       }
       fila++;
     }
   }
-  acabar(g, hoja.width, hoja.height, lado);
+  if (hondo) aplanar(g, hondo, hoja.width, hoja.height, lado, PALETA[calidad]);
+  else acabar(g, hoja.width, hoja.height, lado);
   return { lienzo: hoja, atlas };
 }
 
@@ -272,6 +291,52 @@ function acabar(g, w, h, lado) {
       if (a < 0 || b < 0 || a >= w || b >= h || (a / lado | 0) !== (x / lado | 0) || (b / lado | 0) !== (y / lado | 0)) continue;
       const j = (b * w + a) * 4;
       if (copia[j + 3]) { d[k] = copia[j] * 0.28; d[k + 1] = copia[j + 1] * 0.22; d[k + 2] = copia[j + 2] * 0.34; d[k + 3] = 255; break; }
+    }
+  }
+  g.putImageData(img, 0, 0);
+}
+
+// Pixel plano: paleta corta compartida por toda la hoja, líneas donde una parte tapa a otra y contorno de un solo color.
+function aplanar(g, hondo, w, h, lado, tope) {
+  const img = g.getImageData(0, 0, w, h), d = img.data, z = hondo.getImageData(0, 0, w, h).data;
+  // los colores presentes, agrupados
+  const grupos = new Map();
+  for (let k = 0; k < d.length; k += 4) {
+    d[k + 3] = d[k + 3] > 110 ? 255 : 0;
+    if (!d[k + 3]) continue;
+    const c = (d[k] >> 3) << 10 | (d[k + 1] >> 3) << 5 | d[k + 2] >> 3;
+    const e = grupos.get(c) ?? grupos.set(c, { r: d[k], g: d[k + 1], b: d[k + 2], n: 0 }).get(c);
+    e.n++;
+  }
+  const lista = [...grupos.values()], dist = (a, b) => Math.hypot(a.r - b.r, (a.g - b.g) * 1.3, a.b - b.b);
+  // se parte del color más usado y se añade el más distinto: así no se pierden ojos ni dientes,
+  // y los tonos casi iguales (escamas, ruido) quedan en uno solo
+  const paleta = [lista.reduce((a, b) => b.n > a.n ? b : a, lista[0])];
+  const lejos = lista.map(c => dist(c, paleta[0]));
+  while (paleta.length < tope) {
+    let mejor = -1, valor = 0;
+    lista.forEach((c, i) => { const v = lejos[i] * Math.min(1, c.n / 8); if (lejos[i] > 42 && v > valor) { valor = v; mejor = i; } });
+    if (mejor < 0) break;
+    paleta.push(lista[mejor]);
+    lista.forEach((c, i) => { lejos[i] = Math.min(lejos[i], dist(c, lista[mejor])); });
+  }
+  for (let k = 0; k < d.length; k += 4) {
+    if (!d[k + 3]) continue;
+    const c = { r: d[k], g: d[k + 1], b: d[k + 2] };
+    const p = paleta.reduce((a, b) => dist(c, b) < dist(c, a) ? b : a);
+    d[k] = p.r; d[k + 1] = p.g; d[k + 2] = p.b;
+  }
+  const copia = d.slice();
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const k = (y * w + x) * 4;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = x + dx, b = y + dy;
+      if (a < 0 || b < 0 || a >= w || b >= h || (a / lado | 0) !== (x / lado | 0) || (b / lado | 0) !== (y / lado | 0)) continue;
+      const j = (b * w + a) * 4;
+      if (!copia[j + 3]) continue;
+      if (!copia[k + 3]) { d[k] = 26; d[k + 1] = 18; d[k + 2] = 36; d[k + 3] = 255; break; }          // contorno
+      // más brillante en la foto de profundidad = más cerca: el píxel de atrás se oscurece
+      if (z[j + 3] && z[j] - z[k] > 4) { d[k] = copia[k] * 0.55; d[k + 1] = copia[k + 1] * 0.5; d[k + 2] = copia[k + 2] * 0.6; break; }
     }
   }
   g.putImageData(img, 0, 0);
