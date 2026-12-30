@@ -10,6 +10,8 @@ Habla en el idioma del usuario. Lo que venga en `$ARGUMENTS` es la idea inicial:
 
 ## 1. Preguntas (una tanda por paso, con AskUserQuestion)
 
+Las naves y los héroes de las plantillas son solo ejemplos de técnica: se puede pedir cualquier modelo o personaje (animales, criaturas, vehículos, objetos...), así que no limites las opciones ni el resultado a ellos. Si lo pedido no encaja en la plantilla, escribe el esqueleto, las piezas o las animaciones que hagan falta.
+
 No escribas código antes de terminar. El usuario siempre puede escribir su propia respuesta en "Other".
 
 **Paso 1 — Qué es**

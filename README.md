@@ -49,6 +49,8 @@ Morro en T y dos góndolas laterales.
 
 ## Modelos incluidos
 
+Son **ejemplos** de lo que se ha creado con los comandos, no un catálogo cerrado: con `/crear-modelo` describes lo que quieras y se construye a medida.
+
 | Carpeta | Contenido |
 |---|---|
 | [`modelos/naves`](modelos/naves) | Cernícalo, Mantarraya y Pez Martillo en `.glb`, con su visor |
