@@ -119,6 +119,7 @@ Copia juntos en la carpeta de trabajo: `hd2d/{index.html,escenas.js}`, `sprites/
 
 - **Animales:** `animales.js` genera cuadrúpedos (`cuadrupedo`) y aves (`ave`) con nodos animados y los pasa a sprites; `atlas.unidades` da el tamaño en el mundo y `fuente.pixel` iguala el tamaño de píxel al del héroe. Sus conductas (deambular, seguir, huir, alzar el vuelo) están en `moverBicho`.
 - **Clima:** lluvia, salpicaduras, arena, matojos, rayos con destello, telas y palmeras movidas por `fuerza` y sonido sintetizado.
+- **Viento con dirección:** un solo valor con signo (`mundo.viento`) mueve lluvia, arena, matojos, palmeras, banderas, telas y faroles hacia el mismo lado. Para el pelo y la ropa, `hoja(quien, -1 | 0 | 1)` de `motor.js` dibuja la hoja con ese viento y `vestir` la cambia en el sprite. Todo objeto suelto nuevo debe leer ese valor; comprueba los dos sentidos, de frente, de espaldas y de perfil.
 - **Charcos con reflejo:** un `Reflector` con sombreador propio y máscara de charcos. Los sprites que miran a cámara no se reflejan: cada uno lleva un doble vertical que solo se ve en el pase del reflejo.
 - El reflejo pinta la escena dos veces: avisa de que en equipos modestos puede ir lento.
 

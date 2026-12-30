@@ -242,7 +242,13 @@ function camara(dir, p) {
 const suma = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const haciaBrazo = (gira, abre, lado) => [seno(abre) * lado, -coseno(gira) * coseno(abre), seno(gira) * coseno(abre)];
 
-function construir(quien, p, dir, grabar) {
+function construir(quien, p, dir, grabar, soplo) {
+  // viento: cuánto se desplaza un punto según lo suelto que esté (soplo va en ejes del personaje)
+  const aire = (peso, fase = 0) => {
+    if (!soplo) return [0, 0, 0];
+    const o = peso * (1 + 0.3 * seno(soplo.f * TAU + fase));
+    return [soplo.x * o, Math.abs(soplo.x + soplo.z) * o * 0.35 + seno(soplo.f * TAU * 2 + fase) * peso * 0.1, soplo.z * o * (soplo.z > 0 ? 0.45 : 1)];
+  };
   const per = PERSONAJES[quien], M_ = per.mat;
   const lz = new Lienzo(), ver = camara(dir, p);
   const lateral = dir === 'izquierda' || dir === 'derecha';
@@ -302,8 +308,8 @@ function construir(quien, p, dir, grabar) {
   bola(tr(0, 1.2, 4.2), 1.4, 1.3, 1.1, M_.adorno);                   // hebilla
   if (per.tunica) {
     const falda = ++parte;
-    for (let k = 0; k < 8; k++) bola(tr(0, 1 - k, 0), 4.8 + k * 0.42, 1.3, 4.4 + k * 0.36, M_.ropa, falda);
-    bola(tr(0, -6.3, 0), 8.0, 1.0, 7.1, M_.adorno);
+    for (let k = 0; k < 8; k++) bola(suma(tr(0, 1 - k, 0), aire(k * 0.36, k * 0.5)), 4.8 + k * 0.42, 1.3, 4.4 + k * 0.36, M_.ropa, falda);
+    bola(suma(tr(0, -6.3, 0), aire(2.7, 3.5)), 8.0, 1.0, 7.1, M_.adorno);
   } else {
     bola(tr(0, -0.5, 0), 4.9, 2.6, 4.4, quien === 'guerrero' ? M_.tela : M_.ropa);
   }
@@ -318,8 +324,9 @@ function construir(quien, p, dir, grabar) {
       const t = k / 12, ancho = 4.6 + t * 2.4;
       const fondo = -3.6 - t * (1.2 + p.capa * 7) - p.capa * seno(t * 5 + p.capa * 9) * 0.6;
       const alto = 8.5 - t * (quien === 'guerrero' ? 14 : 10) * (1 - p.capa * 0.35);
-      tubo(tr(-ancho, alto, fondo + 0.8), tr(0, alto, fondo), 1.2, 1.2, M_.tela, capa);
-      tubo(tr(0, alto, fondo), tr(ancho, alto, fondo + 0.8), 1.2, 1.2, M_.tela, capa);
+      const v = aire(t * 8, t * 5), izq = suma(tr(-ancho, alto, fondo + 0.8), v), med = suma(tr(0, alto, fondo), v), dcha = suma(tr(ancho, alto, fondo + 0.8), v);
+      tubo(izq, med, 1.2, 1.2, M_.tela, capa);
+      tubo(med, dcha, 1.2, 1.2, M_.tela, capa);
     }
   }
   if (per.carcaj) {
@@ -348,7 +355,7 @@ function construir(quien, p, dir, grabar) {
     const k = p.poder, arriba = meta ?? [hacia[0] * 0.55, 1, hacia[2] * 0.4 - 0.15];
     const d = [0, 1, 2].map(j => mezcla(hacia[j], arriba[j], k));
     const l = Math.hypot(...d) || 1, L = largo * (1 + k * 0.45);
-    const punta = [0, 1, 2].map(j => desde[j] + d[j] / l * (meta ? largo : L));
+    const punta = suma([0, 1, 2].map(j => desde[j] + d[j] / l * (meta ? largo : L)), aire(largo * (meta ? 0.7 : 0.55), desde[0] * 0.6));
     tubo(h(...desde), h(...punta), grosor, 0.45, pelo, idP);
   };
   // flequillo
@@ -376,7 +383,7 @@ function construir(quien, p, dir, grabar) {
     bola(h(0, 8 + alza, -1.6), 7.7, 1.7, 7.4, M_.adorno);
     const cono = ++parte;
     tubo(h(0, 8.6 + alza, -1.6), h(0.6, 13.5 + alza, -2.8), 6.6, 3.6, M_.ropa, cono);
-    tubo(h(0.6, 13.5 + alza, -2.8), h(3.6, 16.6 + alza, -5.4 - p.capa * 2), 3.6, 0.8, M_.ropa, cono);
+    tubo(h(0.6, 13.5 + alza, -2.8), suma(h(3.6, 16.6 + alza, -5.4 - p.capa * 2), aire(4, 1)), 3.6, 0.8, M_.ropa, cono);
     bola(h(0, 8.6 + alza, 5.6), 1.8, 1.8, 1.0, M_.magia);
   }
 
@@ -508,9 +515,11 @@ const suave = (x, y) => {
   return mezcla(mezcla(ruido(xi, yi), ruido(xi + 1, yi), a), mezcla(ruido(xi, yi + 1), ruido(xi + 1, yi + 1), a), b);
 };
 
-export function dibujar(quien, anim, dir, i) {
+// viento: -1 sopla hacia la izquierda de la pantalla, 1 hacia la derecha, 0 calma
+export function dibujar(quien, anim, dir, i, viento = 0) {
   const p = pose(anim, i, quien);
-  const { lz, fx, ver, per } = construir(quien, p, dir);
+  const soplo = viento ? { x: dir === 'abajo' ? -viento : dir === 'arriba' ? viento : 0, z: dir === 'derecha' ? viento : dir === 'izquierda' ? -viento : 0, f: i / ANIMACIONES[anim].cuadros } : null;
+  const { lz, fx, ver, per } = construir(quien, p, dir, null, soplo);
   const img = new Uint8ClampedArray(LADO * LADO * 4);
   const pon = (x, y, c, a = 1) => {
     x = Math.round(x); y = Math.round(y);
@@ -606,7 +615,7 @@ export function dibujar(quien, anim, dir, i) {
 }
 
 // Hoja completa: una fila por animación y dirección, en el orden de ANIMACIONES y DIRECCIONES.
-export function hoja(quien) {
+export function hoja(quien, viento = 0) {
   const columnas = Math.max(...Object.values(ANIMACIONES).map(a => a.cuadros));
   const filas = Object.keys(ANIMACIONES).length * DIRECCIONES.length;
   const ancho = columnas * LADO, alto = filas * LADO, datos = new Uint8ClampedArray(ancho * alto * 4);
@@ -617,7 +626,7 @@ export function hoja(quien) {
     for (const dir of DIRECCIONES) {
       atlas.animaciones[anim].filas[dir] = fila;
       for (let i = 0; i < info.cuadros; i++) {
-        const c = dibujar(quien, anim, dir, i);
+        const c = dibujar(quien, anim, dir, i, viento);
         for (let y = 0; y < LADO; y++) datos.set(c.subarray(y * LADO * 4, (y + 1) * LADO * 4), ((fila * LADO + y) * ancho + i * LADO) * 4);
       }
       fila++;

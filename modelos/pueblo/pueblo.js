@@ -59,7 +59,7 @@ function uvMundo(geo) {
 
 export function pueblo() {
   semilla = 5;
-  const grupo = new THREE.Group(), obstaculos = [], viento = { value: 0 }, fuerza = { value: 1 }, faroles = [], vivos = [];
+  const grupo = new THREE.Group(), obstaculos = [], viento = { value: 1 }, faroles = [], vivos = [];
   const malla = (geo, m, x, y, z, padre = grupo) => {
     geo.translate(x, y, z); const o = new THREE.Mesh(uvMundo(geo), m); o.castShadow = o.receiveShadow = true; padre.add(o); return o;
   };
@@ -120,9 +120,11 @@ export function pueblo() {
     o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; grupo.add(o);
     vivos.push(t => {
       const p = geo.attributes.position;
+      const v = viento.value, a = Math.abs(v), cuelga = caida > 1;
       for (let i = 0; i < p.count; i++) {
         const bx = base[i * 3], bz = base[i * 3 + 2], k = (bz + d / 2) / d;
-        p.setY(i, base[i * 3 + 1] + Math.sin(t * 7 + bx * 3 + bz * 2) * 0.09 * k * fuerza.value + Math.sin(t * 11 + bx * 5) * 0.035 * k * fuerza.value);
+        p.setX(i, bx + v * k * (cuelga ? 0.5 : 0.16));
+        p.setY(i, base[i * 3 + 1] + (cuelga ? a * k * k * 0.3 : 0) + (Math.sin(t * 7 - bx * 4 * Math.sign(v) + bz * 2) * 0.09 + Math.sin(t * 11 + bx * 5) * 0.035) * k * (0.2 + a));
       }
       p.needsUpdate = true; geo.computeVertexNormals();
     });
@@ -148,7 +150,7 @@ export function pueblo() {
     for (const l of [-1, 1]) { const t = bloque(mMadera, 0, 0, 2.6, 0.09, 0.85); t.geometry.rotateX(l * 0.55); t.geometry.translate(x, 2.66, z + l * 0.33); }
     const cubo = new THREE.Group(); cubo.position.set(x + 0.15, 2.2, z); grupo.add(cubo);
     cil(liso('#c8a86a'), 0, 0, 0.02, 0.02, 0.95, -0.95, 6, cubo); cil(mMadera, 0, 0, 0.17, 0.22, 0.34, -1.25, 10, cubo);
-    vivos.push(t => { cubo.rotation.z = Math.sin(t * 2.1) * 0.16 * fuerza.value; cubo.rotation.x = Math.sin(t * 1.5) * 0.08 * fuerza.value; });
+    vivos.push(t => { const v = viento.value; cubo.rotation.z = v * 0.3 + Math.sin(t * 2.1) * 0.1 * Math.abs(v); cubo.rotation.x = Math.sin(t * 1.5) * 0.06 * v; });
     tapa(x, z, 2.3, 2.1);
   }
 
@@ -158,7 +160,7 @@ export function pueblo() {
     const c = new THREE.Group(); c.position.set(poste ? x + 0.42 : x, y + 0.22, z); grupo.add(c);
     bloque(brillo('#ffb54a', 3.2), 0, 0, 0.22, 0.3, 0.22, -0.42, c); bloque(liso('#241408'), 0, 0, 0.3, 0.07, 0.3, -0.12, c); bloque(liso('#241408'), 0, 0, 0.26, 0.06, 0.26, -0.48, c);
     const l = new THREE.PointLight('#ff9a3a', 9, 7.5, 1.6); l.position.y = -0.3; c.add(l); faroles.push(l);
-    vivos.push(t => { c.rotation.z = Math.sin(t * 2.6 + x) * 0.22 * fuerza.value; });
+    vivos.push(t => { const v = viento.value; c.rotation.z = v * 0.42 + Math.sin(t * 2.6 + x) * 0.12 * Math.abs(v); });
   };
 
   // ---------- puesto de mercado ----------
@@ -166,7 +168,9 @@ export function pueblo() {
     const x = 4, z = -1.6;
     for (const [px, pz] of [[-1.6, -0.9], [1.6, -0.9], [-1.6, 0.8], [1.6, 0.8]]) cil(mMadera, x + px, z + pz, 0.08, 0.07, pz < 0 ? 2.55 : 2.1);
     trapo(x, 2.38, z - 0.02, 3.7, 2.1, mTrapo, 0.25);
-    for (let i = -1.7; i < 1.75; i += 0.34) { const f = malla(new THREE.ConeGeometry(0.15, 0.3, 4), mTrapo, 0, 0, 0); f.geometry.rotateX(Math.PI); f.geometry.translate(x + i, 1.98, z + 1.02); }
+    const banderines = [];
+    for (let i = -1.7; i < 1.75; i += 0.34) { const f = malla(new THREE.ConeGeometry(0.15, 0.3, 4), mTrapo, 0, 0, 0); f.geometry.rotateX(Math.PI); f.geometry.translate(0, -0.15, 0); f.position.set(x + i, 2.13, z + 1.02); banderines.push(f); }
+    vivos.push(t => banderines.forEach((f, i) => { f.rotation.z = viento.value * 0.8 + Math.sin(t * 12 + i) * 0.16 * Math.abs(viento.value); }));
     bloque(mMadera, x, z + 0.45, 3.1, 0.75, 0.75); bloque(mMadera, x, z + 0.45, 3.3, 0.1, 0.95, 0.75); tapa(x, z + 0.1, 3.5, 2);
     const fruta = (fx, color) => { for (let i = 0; i < 14; i++) malla(new THREE.SphereGeometry(0.11, 8, 6), liso(color, { roughness: 0.4 }), x + fx + entre(-0.26, 0.26), 0.94 + (i > 9 ? 0.13 : 0), z + 0.45 + entre(-0.24, 0.24) * (i > 9 ? 0.4 : 1)); bloque(mMadera, x + fx, z + 0.82, 0.7, 0.14, 0.05, 0.85); };
     fruta(-1.05, '#e8682a'); fruta(-0.25, '#c82a3a'); fruta(0.55, '#8ab82e'); fruta(1.25, '#e8c030');
@@ -182,6 +186,23 @@ export function pueblo() {
 
   farol(-6, 1.9, -3.2); farol(8.8, 1.9, 0.8); farol(-7.5, 1.9, 4.6); farol(1.2, 1.9, -5.6); farol(3.6, 1.9, 5.8);
 
+  // ---------- banderas: señalan hacia dónde sopla ----------
+  const bandera = (x, z, color) => {
+    cil(mMadera, x, z, 0.08, 0.05, 3.4); tapa(x, z, 0.3, 0.3);
+    const geo = new THREE.PlaneGeometry(1.4, 0.7, 14, 4); geo.translate(0.7, 0, 0);
+    const base = geo.attributes.position.array.slice(), o = new THREE.Mesh(geo, liso(color, { side: THREE.DoubleSide }));
+    o.position.set(x, 3, z); o.castShadow = true; grupo.add(o);
+    vivos.push(t => {
+      const p = geo.attributes.position, v = viento.value, a = Math.abs(v);
+      for (let i = 0; i < p.count; i++) {
+        const bx = base[i * 3], by = base[i * 3 + 1], k = bx / 1.4;
+        p.setXYZ(i, bx * Math.sign(v || 1) * (0.25 + 0.75 * a), by - (1 - a) * bx * 0.9, Math.sin(t * 9 - bx * 5) * 0.16 * k * (0.15 + a));
+      }
+      p.needsUpdate = true; geo.computeVertexNormals();
+    });
+  };
+  bandera(-3.9, 1.1, '#d8402e'); bandera(7.7, 2.3, '#2a86a8');
+
   // ---------- palmeras y cactus ----------
   const hoja = textura(64, 24, (x, y) => {
     const m = 12 + Math.sin(x / 63 * Math.PI) * -1.5, ancho = Math.sin(Math.min(1, x / 60) * Math.PI) * 11;
@@ -190,16 +211,24 @@ export function pueblo() {
   }, false);
   const mHoja = new THREE.MeshStandardMaterial({ map: hoja, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 });
   const palmera = (x, z, h) => {
-    for (let i = 0; i < 9; i++) { const k = i / 9; cil(mMadera, x + k * k * 0.6, z, 0.24 - k * 0.09, 0.2 - k * 0.09, h / 9 + 0.04, i * h / 9, 8); }
-    const copa = new THREE.Group(); copa.position.set(x + 0.6, h, z); grupo.add(copa);
+    const arbol = new THREE.Group(); arbol.position.set(x, 0, z); grupo.add(arbol);
+    for (let i = 0; i < 9; i++) { const k = i / 9; cil(mMadera, k * k * 0.6, 0, 0.24 - k * 0.09, 0.2 - k * 0.09, h / 9 + 0.04, i * h / 9, 8, arbol); }
+    const copa = new THREE.Group(); copa.position.set(0.6, h, 0); arbol.add(copa);
+    const ramas = [];
     for (let i = 0; i < 9; i++) {
       const geo = new THREE.PlaneGeometry(2.6, 0.95, 10, 1); geo.translate(1.3, 0, 0); geo.rotateX(-Math.PI / 2);
       const p = geo.attributes.position; for (let j = 0; j < p.count; j++) p.setY(j, p.getX(j) * 0.42 - p.getX(j) ** 2 * 0.24);
       geo.computeVertexNormals();
-      const o = new THREE.Mesh(geo, mHoja); o.rotation.y = i / 9 * Math.PI * 2 + entre(-0.2, 0.2); o.castShadow = true; copa.add(o);
+      const o = new THREE.Mesh(geo, mHoja); o.rotation.y = i / 9 * Math.PI * 2 + entre(-0.2, 0.2); o.castShadow = true; copa.add(o); ramas.push([o, o.rotation.y]);
     }
     for (let i = 0; i < 3; i++) malla(new THREE.SphereGeometry(0.14, 8, 6), liso('#6a4020'), Math.cos(i * 2.1) * 0.2, -0.2, Math.sin(i * 2.1) * 0.2, copa);
-    vivos.push(t => { copa.rotation.z = -0.12 * fuerza.value + Math.sin(t * 2.3 + x) * 0.09 * fuerza.value; copa.rotation.x = Math.sin(t * 1.7 + z) * 0.07 * fuerza.value; });
+    vivos.push(t => {
+      const v = viento.value, a = Math.abs(v);
+      arbol.rotation.z = -v * 0.09 + Math.sin(t * 1.9 + x) * 0.015 * a;
+      copa.rotation.z = -v * 0.22 + Math.sin(t * 2.3 + x) * 0.08 * a; copa.rotation.x = Math.sin(t * 1.7 + z) * 0.06 * a;
+      // las hojas se peinan hacia sotavento
+      for (const [o, base] of ramas) { const destino = v >= 0 ? 0 : Math.PI, giro = Math.atan2(Math.sin(destino - base), Math.cos(destino - base)); o.rotation.y = base + giro * a * 0.55 + Math.sin(t * 6 + base * 3) * 0.05 * a; }
+    });
     tapa(x, z, 0.6, 0.6);
   };
   palmera(-8.6, -2.4, 3.6); palmera(10.2, -0.2, 3.9); palmera(-11.5, 5.5, 3.2); palmera(11.8, 6.6, 3.4); palmera(-1, -6.2, 3); palmera(-16, -8, 4.2); palmera(16.5, -7, 4);
@@ -219,5 +248,5 @@ export function pueblo() {
   for (const x of [-12.6, -9.2]) cil(mMadera, x, -3.6, 0.07, 0.06, 2.35);
   [[-11.8, mTrapo], [-10.9, mTrapo2], [-10, mTrapo]].forEach(([x, m]) => trapo(x, 1.85, -3.6, 0.65, 0.8, m, Math.PI / 2 - 0.15));
 
-  return { grupo, obstaculos, charcos, faroles, fuerza, actualizar(t) { viento.value = t; vivos.forEach(f => f(t)); } };
+  return { grupo, obstaculos, charcos, faroles, viento, actualizar(t) { vivos.forEach(f => f(t)); } };
 }
