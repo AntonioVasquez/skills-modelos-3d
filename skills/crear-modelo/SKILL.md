@@ -1,6 +1,6 @@
 ---
 name: crear-modelo
-description: Crea modelos 3D (naves, vehículos, torretas, armas, objetos) y personajes pixel art 2.5D para juegos de navegador con three.js, haciendo preguntas paso a paso y entregando .glb u hojas de sprites animadas, visor y código de integración. Úsala cuando el usuario escriba /crear-modelo o pida un modelo, personaje o sprite para su juego.
+description: Crea modelos 3D (naves, vehículos, criaturas, armas, objetos) y arte para juegos 2.5D (personajes, enemigos, objetos en pixel art y escenarios HD-2D) para navegador con three.js, haciendo preguntas paso a paso y entregando .glb u hojas de sprites animadas, visor y código de integración. Úsala cuando el usuario escriba /crear-modelo o pida un modelo, personaje, sprite, objeto o escenario para su juego.
 argument-hint: "[idea del modelo]"
 ---
 
@@ -19,7 +19,15 @@ No escribas código antes de terminar. El usuario siempre puede escribir su prop
 - ¿Qué estilo? Realista / Anime / Low-poly / Pixel art (en "Other": HD-2D, pixel plano, vóxel, retro 32 bits, neón, o "todos")
 - ¿Cuántas variantes? 1 / 2 / 3
 
-Si piden pixel art, sprites, 2D o 2.5D, deja estas preguntas y sigue la sección **Sprites pixel art**.
+Si piden pixel art, pixel plano, sprites, 2D, 2.5D o HD-2D, primero deja claro **qué** quieren (pregúntalo solo si no lo han dicho; admite varios) y sigue el camino que toque, no las preguntas de abajo:
+
+| Qué quieren | Sección | Qué preguntar |
+|---|---|---|
+| Personaje humano (héroe, aliado, aldeano) | **Sprites pixel art** | las de esa sección |
+| Enemigo, criatura, vehículo u objeto | **Enemigos, escenario y objetos** (criaturas: **Criaturas con esqueleto**), pasado a sprites con `hojaPixel` | cuántos, animaciones, pixel art o pixel plano, colores, prompt libre |
+| Escenario o mundo | **Mundo HD-2D** | ambiente, qué objetos y enemigos lleva, si es jugable o solo decorado, paleta o capturas de referencia, prompt libre |
+
+Si piden varias cosas para el mismo juego, comparte paleta, tamaño de píxel y cámara entre todas. La cámara de las plantillas es la inclinada del HD-2D: para vista lateral de plataformas o isométrica no hay plantilla, así que dilo y escríbela a medida.
 
 **Paso 2 — Qué hará** (`multiSelect: true`; adapta las opciones al tipo de modelo)
 - ¿Lo quieres animado? Sí / No, estático
@@ -73,7 +81,7 @@ Al terminar, apaga el servidor y borra la configuración que hayas creado.
 3. Un ejemplo corto con `GLTFLoader` y `AnimationMixer`, con los nombres reales de las animaciones.
 4. Qué comprobaste y qué no.
 
-## Sprites pixel art (personajes 2.5D)
+## Sprites pixel art (personajes humanos 2.5D)
 
 La plantilla está en `sprites/`: `motor.js` (muñeco 3D pintado a pixel art con contorno, 4 direcciones, 9 animaciones, aura), `sprite2d5.js` (clase para three.js), `index.html` (demo jugable con descarga .zip) y `generar.mjs` (escribe PNG + JSON con Node). Trae tres personajes de ejemplo: guerrero, maga y arquero.
 
