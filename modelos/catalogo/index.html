@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catálogo de estilos</title>
+<meta name="claude:search" content="Héroes, gatos, naves, enemigos, escenario y objetos en realista, anime, low-poly, vóxel, retro, neón y pixel art">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#20263a;color:#eef1ff;font:13px/1.4 system-ui,sans-serif}
+  body{display:grid;grid-template-columns:150px 1fr;grid-template-rows:auto 1fr auto}
+  #lista{grid-row:1/4;overflow:auto;background:#151a2a;padding:8px}
+  #lista h2{margin:10px 0 4px;font-size:11px;color:#9aa6d0;text-transform:uppercase}
+  #lista button{display:block;width:100%;text-align:left;margin-bottom:3px}
+  .barra{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:7px;background:#1a2033}
+  button{font:inherit;color:inherit;background:#2b3454;border:1px solid #56628f;border-radius:4px;padding:4px 9px;cursor:pointer}
+  button.activo{background:#c99318;border-color:#ffe58a;color:#1c1400}
+  button:disabled{opacity:.5}
+  .sep{width:1px;height:20px;background:#56628f;margin:0 4px}
+  #centro{position:relative;min-height:0;overflow:hidden}
+  #centro>canvas{display:block;position:absolute;inset:0}
+  #pixel{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:10px;overflow:auto;padding:12px}
+  #pixel canvas{image-rendering:pixelated;background:#2e3448;border-radius:6px}
+  #vistas{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+  #vistas canvas{width:192px;height:192px}
+  #hoja{max-width:100%;height:auto}
+  .rotulo{position:absolute;transform:translateX(-50%);background:#151a2acc;padding:2px 8px;border-radius:4px;pointer-events:none;white-space:nowrap}
+  #info{margin-left:auto;color:#9aa6d0}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<nav id="lista"></nav>
+<div class="barra" id="estilos"></div>
+<main id="centro"><div id="pixel"><div id="vistas"></div><canvas id="hoja"></canvas></div></main>
+<div class="barra" id="anims"></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { ESTILOS, CALIDADES, convertir, triangulos, hojaPixel } from './estilos.js';
+import { NUEVOS } from './nuevos.js';
+import { HEROES } from './heroes3d.js';
+import { DIRECCIONES, hoja } from './motor.js';
+
+const archivo = n => async () => { const g = await new GLTFLoader().loadAsync(`modelos/${n}.glb`); return { escena: g.scene, clips: g.animations }; };
+const de = (grupo, nombres) => Object.fromEntries(Object.entries(nombres).map(([k, nombre]) => [k, { nombre, grupo, crear: archivo(k) }]));
+const CATALOGO = {
+  ...HEROES,
+  ...de('Gatos', { mandarina: 'Mandarina', carbon: 'Carbón', nube: 'Nube' }),
+  ...de('Naves', { cernicalo: 'Cernícalo', mantarraya: 'Mantarraya', martillo: 'Pez Martillo' }),
+  ...NUEVOS,
+};
+const fuentes = {};
+const fuente = async id => fuentes[id] ??= await CATALOGO[id].crear();
+
+const centro = document.getElementById('centro'), pixel = document.getElementById('pixel');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+centro.prepend(renderer.domElement);
+const escena = new THREE.Scene(); escena.background = new THREE.Color('#2a3147');
+const camara = new THREE.PerspectiveCamera(32, 1, 0.1, 500);
+const orbita = new OrbitControls(camara, renderer.domElement); orbita.autoRotate = true; orbita.autoRotateSpeed = 1.2;
+escena.add(new THREE.HemisphereLight('#dfe8ff', '#4a3a3a', 1.6));
+const sol = new THREE.DirectionalLight('#fff2dc', 2.4); sol.position.set(-4, 7, -5); escena.add(sol);
+const relleno = new THREE.DirectionalLight('#9fc0ff', 0.8); relleno.position.set(5, 2, 5); escena.add(relleno);
+
+const estado = { id: 'guerrero', estilo: 'realista', calidad: 'alta', clip: null, comparar: false };
+let grupo = new THREE.Group(), mezcladores = [], modelos = [], sprite = null, rotulos = [], turno = 0;
+escena.add(grupo);
+
+async function mostrar() {
+  const mio = ++turno, { id, estilo, calidad, comparar } = estado;
+  info.textContent = 'Preparando…';
+  const base = await fuente(id);
+  if (mio !== turno) return;
+  escena.remove(grupo); grupo = new THREE.Group(); escena.add(grupo);
+  rotulos.forEach(r => r.el.remove()); rotulos = []; mezcladores = []; modelos = [];
+  if (!base.clips.some(c => c.name === estado.clip)) estado.clip = base.clips[0]?.name ?? null;
+  const esPixel = estilo === 'pixel' && !comparar;
+  pixel.style.display = esPixel ? 'flex' : 'none'; renderer.domElement.style.visibility = esPixel ? 'hidden' : 'visible';
+
+  if (esPixel) {
+    sprite = sprite?.clave === `${id}/${calidad}` ? sprite : { clave: `${id}/${calidad}`, ...pintar(id, base, calidad) };
+    const h = document.getElementById('hoja'); h.width = sprite.atlas.ancho; h.height = sprite.atlas.alto;
+    h.getContext('2d').drawImage(sprite.lienzo, 0, 0);
+    info.textContent = `${sprite.atlas.cuadro}×${sprite.atlas.cuadro} px · hoja ${sprite.atlas.ancho}×${sprite.atlas.alto}`;
+  } else {
+    const lista = comparar ? Object.keys(ESTILOS).filter(e => e !== 'pixel') : [estilo];
+    const tam = new THREE.Box3().setFromObject(base.escena, true);
+    const dim = tam.getSize(new THREE.Vector3()), medio = tam.getCenter(new THREE.Vector3());
+    const paso = Math.max(dim.x, dim.z) * 1.15, columnas = comparar ? 3 : 1;
+    lista.forEach((e, k) => {
+      const m = convertir(base, e, calidad), hueco = new THREE.Group();
+      hueco.add(m.escena);
+      hueco.position.set((1 - (k % columnas) - (columnas > 1 ? 0 : 1)) * paso, -Math.floor(k / columnas) * dim.y * 1.45, 0);
+      grupo.add(hueco);
+      mezcladores.push(new THREE.AnimationMixer(m.escena)); modelos.push({ ...m, estilo: e });
+      if (comparar) {
+        const el = document.createElement('div'); el.className = 'rotulo'; el.textContent = `${ESTILOS[e]} · ${triangulos(m.escena).toLocaleString('es')} tri`;
+        centro.append(el); rotulos.push({ el, pos: hueco.position.clone().add(new THREE.Vector3(medio.x, tam.min.y - dim.y * 0.12, medio.z)) });
+      }
+    });
+    const filas = comparar ? 2 : 1;
+    const objetivo = medio.clone(); objetivo.y -= (filas - 1) * dim.y * 0.72;
+    const ancho = comparar ? paso * 3 : Math.max(dim.x, dim.z) * 1.2, alto = dim.y * (comparar ? 3.1 : 1.45);
+    const t = Math.tan(THREE.MathUtils.degToRad(camara.fov / 2));
+    const dist = Math.max(alto / 2 / t, ancho / 2 / (t * camara.aspect)) + Math.max(dim.x, dim.z) / 2;
+    const dir = comparar ? new THREE.Vector3(0, 0.22, -1) : new THREE.Vector3(-0.55, 0.32, -1);
+    camara.position.copy(objetivo).addScaledVector(dir.normalize(), dist); orbita.target.copy(objetivo);
+    orbita.autoRotate = !comparar; orbita.update();
+    reproducir();
+    info.textContent = comparar ? 'Mismo modelo en todos los estilos' : `${triangulos(modelos[0].escena).toLocaleString('es')} triángulos`;
+  }
+  botonesAnim(base.clips); marcar();
+}
+
+function pintar(id, base, calidad) {
+  if (CATALOGO[id].grupo !== 'Héroes' || calidad !== 'media') return hojaPixel(base, calidad);
+  const h = hoja(id), lienzo = document.createElement('canvas');        // los héroes a 64 px usan su pixel art original
+  lienzo.width = h.ancho; lienzo.height = h.alto; lienzo.getContext('2d').putImageData(new ImageData(h.datos, h.ancho, h.alto), 0, 0);
+  return { lienzo, atlas: h.atlas };
+}
+
+function reproducir() {
+  mezcladores.forEach((m, i) => {
+    m.stopAllAction();
+    const c = modelos[i].clips.find(c => c.name === estado.clip);
+    if (c) m.clipAction(c).play();
+  });
+}
+
+function boton(donde, texto, alPulsar, datos = {}) {
+  const b = document.createElement('button'); b.textContent = texto; Object.assign(b.dataset, datos);
+  b.onclick = () => { alPulsar(); b.blur(); }; donde.append(b); return b;
+}
+const lista = document.getElementById('lista'), barra = document.getElementById('estilos'), anims = document.getElementById('anims');
+let ultimo = '';
+for (const [id, m] of Object.entries(CATALOGO)) {
+  if (m.grupo !== ultimo) { ultimo = m.grupo; const h = document.createElement('h2'); h.textContent = ultimo; lista.append(h); }
+  boton(lista, m.nombre, () => { estado.id = id; mostrar(); }, { id });
+}
+for (const [k, n] of Object.entries(ESTILOS)) boton(barra, n, () => { estado.estilo = k; estado.comparar = false; mostrar(); }, { estilo: k });
+boton(barra, 'Comparar todos', () => { estado.comparar = !estado.comparar; if (estado.estilo === 'pixel') estado.estilo = 'realista'; mostrar(); }, { comparar: '1' });
+barra.append(Object.assign(document.createElement('span'), { className: 'sep' }));
+for (const [k, n] of Object.entries(CALIDADES)) boton(barra, n, () => { estado.calidad = k; mostrar(); }, { calidad: k });
+const info = Object.assign(document.createElement('span'), { id: 'info' });
+
+function botonesAnim(clips) {
+  anims.replaceChildren();
+  for (const c of clips) boton(anims, c.name === 'dano' ? 'daño' : c.name, () => { estado.clip = c.name; reproducir(); marcar(); }, { clip: c.name });
+  anims.append(bajar, info);
+}
+function marcar() {
+  for (const b of document.querySelectorAll('button')) {
+    const d = b.dataset;
+    b.classList.toggle('activo', d.id === estado.id || (!estado.comparar && d.estilo === estado.estilo) || (d.comparar && estado.comparar) || d.calidad === estado.calidad || d.clip === estado.clip);
+  }
+}
+
+async function glb(id, estilo, calidad) {
+  const m = convertir(await fuente(id), estilo, calidad);
+  return new Uint8Array(await new GLTFExporter().parseAsync(m.escena, { binary: true, animations: m.clips }));
+}
+const png = lienzo => new Promise(r => lienzo.toBlob(async b => r(new Uint8Array(await b.arrayBuffer())), 'image/png'));
+
+// descarga: en un artifact pasa por claude.use y solo admite .zip; abierto en tu equipo, baja directo
+const enArtifact = Boolean(window.claude?.use);
+let descargas = null;
+const bajar = document.createElement('button'); bajar.textContent = 'Descargar esta versión';
+bajar.onclick = async () => {
+  try {
+    const { id, estilo, calidad, comparar } = estado, nombre = `${id}-${comparar ? 'todos' : estilo}-${calidad}`;
+    bajar.disabled = true;
+    const archivos = {};
+    if (estilo === 'pixel' && !comparar) {
+      archivos[`${nombre}.png`] = await png(sprite.lienzo);
+      archivos[`${nombre}.json`] = new TextEncoder().encode(JSON.stringify(sprite.atlas, null, 1));
+    } else for (const e of comparar ? Object.keys(ESTILOS).filter(e => e !== 'pixel') : [estilo]) archivos[`${id}-${e}-${calidad}.glb`] = await glb(id, e, calidad);
+    let [archivoFinal] = Object.keys(archivos), datos = archivos[archivoFinal];
+    if (descargas || Object.keys(archivos).length > 1) {
+      const { zipSync } = await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js');
+      archivoFinal = `${nombre}.zip`; datos = zipSync(archivos);
+    }
+    if (descargas) await descargas.save({ filename: archivoFinal, data: datos });
+    else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([datos])); a.download = archivoFinal; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+  } catch (e) { if (e?.code !== 'declined') info.textContent = 'No se pudo descargar. Vuelve a intentarlo.'; }
+  finally { bajar.disabled = false; }
+};
+if (enArtifact) { bajar.hidden = true; window.claude.use('downloads').then(d => { descargas = d; bajar.hidden = !d; }); }
+
+const vistas = DIRECCIONES.map(() => { const c = document.createElement('canvas'); document.getElementById('vistas').append(c); return c; });
+function medir() {
+  const w = centro.clientWidth, h = centro.clientHeight;
+  renderer.setSize(w, h, false); renderer.domElement.style.width = `${w}px`; renderer.domElement.style.height = `${h}px`;
+  camara.aspect = w / h; camara.updateProjectionMatrix();
+}
+new ResizeObserver(() => { medir(); }).observe(centro);
+medir();
+
+const reloj = new THREE.Clock(), v = new THREE.Vector3();
+let tiempo = 0;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(reloj.getDelta(), 0.05); tiempo += dt;
+  mezcladores.forEach(m => m.update(dt));
+  if (estado.estilo === 'pixel' && !estado.comparar && sprite) {
+    const a = sprite.atlas.animaciones[estado.clip] ?? Object.values(sprite.atlas.animaciones)[0];
+    const lado = sprite.atlas.cuadro, i = Math.floor(tiempo * a.fps) % a.cuadros;
+    vistas.forEach((c, k) => {
+      if (c.width !== lado) c.width = c.height = lado;
+      const g = c.getContext('2d'); g.clearRect(0, 0, lado, lado);
+      g.drawImage(sprite.lienzo, i * lado, a.filas[DIRECCIONES[k]] * lado, lado, lado, 0, 0, lado, lado);
+    });
+    return;
+  }
+  orbita.update();
+  renderer.render(escena, camara);
+  for (const r of rotulos) { v.copy(r.pos).project(camara); r.el.style.left = `${(v.x + 1) / 2 * centro.clientWidth}px`; r.el.style.top = `${(1 - v.y) / 2 * centro.clientHeight}px`; }
+});
+await mostrar();
+window.catalogo = { CATALOGO, ESTILOS, CALIDADES, estado, mostrar, fuente, convertir, triangulos, glb, pintar, GLTFLoader, renderer, escena, camara, mezcladores: () => mezcladores };
+</script>
+</body>
+</html>

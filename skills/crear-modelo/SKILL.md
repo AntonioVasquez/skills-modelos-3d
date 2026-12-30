@@ -15,8 +15,8 @@ Las naves y los héroes de las plantillas son solo ejemplos de técnica: se pued
 No escribas código antes de terminar. El usuario siempre puede escribir su propia respuesta en "Other".
 
 **Paso 1 — Qué es**
-- ¿Un modelo de qué? Personaje / Nave o avión / Vehículo terrestre / Arma, torreta u objeto
-- ¿Qué estilo? Realista (chapa, reflejos) / Low-poly / Caricatura / Neón futurista
+- ¿Un modelo de qué? Personaje o enemigo / Vehículo o nave / Escenario / Objeto o arma
+- ¿Qué estilo? Realista / Anime / Low-poly / Pixel art (en "Other": vóxel, retro 32 bits, neón, o "todos")
 - ¿Cuántas variantes? 1 / 2 / 3
 
 Si piden pixel art, sprites, 2D o 2.5D, deja estas preguntas y sigue la sección **Sprites pixel art**.
@@ -93,3 +93,21 @@ Antes de dibujar, mira la biblioteca de Patch (`pch assets search "<sustantivo>"
 3. Demo en el servidor temporal: consola sin errores, caminar, atacar, cargar poder y el .zip.
 
 **Entregar:** los PNG y JSON, la demo como artifact privado (`index.html`, `motor.js`, `sprite2d5.js`, con la capacidad `downloads`), un ejemplo corto con `Sprite25D` y qué comprobaste y qué no. Si piden un grito o una transformación al estilo de una serie conocida, haz el efecto genérico con diseño propio y dilo.
+
+## Enemigos, escenario y objetos
+
+`catalogo/nuevos.js` trae dos ejemplos de cada uno: limo y esqueleto, roble y cabaña, cofre y poción. Cada función devuelve `{escena, clips}` con `THREE.Group`, frente a -Z y pies en y = 0. Úsalos como patrón (`malla`, `nodo`, `clip`) para escribir los nuevos; las animaciones mueven nodos con nombre. Un enemigo lleva como mínimo reposo, atacar y morir.
+
+Para pixel art de cualquiera de ellos (también escenario y objetos) usa `hojaPixel({escena, clips}, calidad)` de `catalogo/estilos.js`.
+
+## Estilos y calidades
+
+`catalogo/estilos.js` convierte cualquier `{escena, clips}` (también un `.glb` cargado) sin perder animaciones:
+
+- `convertir(fuente, estilo, calidad)`: estilos `realista`, `anime`, `lowpoly`, `voxel`, `retro`, `neon`; calidades `alta`, `media`, `baja`.
+- `hojaPixel(fuente, calidad)`: hoja de sprites en 4 direcciones a 96, 64 o 32 px.
+- `heroes3d.js` convierte los muñecos de `sprites/motor.js` en modelos 3D animados.
+
+Si piden varios estilos o "todos", no modeles cada versión a mano: haz un modelo bueno y conviértelo. Para entregar la galería, copia `catalogo/` y `sprites/motor.js` a la misma carpeta y cambia `CATALOGO` en `index.html` (los `.glb` propios van en `modelos/`).
+
+Límites que hay que decir: "realista" es el modelo original, no una mejora fotorrealista; convertir no añade detalle. Comprueba siempre con una lámina (una fila por modelo, una columna por estilo) y recargando los `.glb` exportados.

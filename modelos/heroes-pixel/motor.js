@@ -242,19 +242,21 @@ function camara(dir, p) {
 const suma = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const haciaBrazo = (gira, abre, lado) => [seno(abre) * lado, -coseno(gira) * coseno(abre), seno(gira) * coseno(abre)];
 
-function construir(quien, p, dir) {
+function construir(quien, p, dir, grabar) {
   const per = PERSONAJES[quien], M_ = per.mat;
   const lz = new Lienzo(), ver = camara(dir, p);
   const lateral = dir === 'izquierda' || dir === 'derecha';
   const tumbado = p.caida > 0.8;
   let parte = 0;
   const bola = (c, rx, ry, rz, mat, id = ++parte) => {
+    grabar?.push({ t: 'bola', c: [...c], r: [rx, ry, rz], mat });
     const [sx, sy, z] = ver(c);
     let a = lateral ? rz : rx, b = ry; const f = lateral ? rx : rz;
     if (tumbado) [a, b] = [b, a];
     lz.elipsoide(sx, sy, z, a, b, f, mat, id);
   };
   const tubo = (a, b, r1, r2, mat, id = ++parte) => {
+    grabar?.push({ t: 'tubo', a: [...a], b: [...b], r1, r2, mat });
     const pasos = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.4));
     for (let i = 0; i <= pasos; i++) {
       const t = i / pasos, r = mezcla(r1, r2, t);
@@ -462,6 +464,7 @@ function construir(quien, p, dir) {
 
   // cara: solo en los píxeles donde la cara queda a la vista
   const sello = (pt, filas, colores) => {
+    if (filas.length === 3) grabar?.push({ t: 'ojo', c: [...pt], color: colores.i });
     const [sx, sy, z] = ver(pt), x0 = Math.round(sx - filas[0].length / 2), y0 = Math.round(sy - filas.length / 2);
     filas.forEach((fila, j) => [...fila].forEach((ch, i) => {
       if (ch === '.') return;
@@ -621,4 +624,11 @@ export function hoja(quien) {
     }
   }
   return { ancho, alto, datos, atlas };
+}
+
+// Las piezas del muñeco en 3D para un cuadro (z al frente), para construir el modelo tridimensional.
+export function piezas(quien, anim, i) {
+  const p = pose(anim, i, quien), lista = [];
+  construir(quien, p, 'abajo', lista);
+  return { lista, pose: p };
 }

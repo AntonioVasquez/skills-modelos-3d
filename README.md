@@ -63,6 +63,14 @@ Los visores cargan three.js de internet y necesitan un servidor local; desde la 
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
+## Estilos y calidades
+
+El catálogo (`modelos/catalogo`) muestra 15 modelos, entre ellos enemigos (limo, esqueleto), escenario (roble, cabaña) y objetos (cofre, poción), en realista, anime, low-poly, vóxel, retro 32 bits, neón y pixel art, con calidad alta, media y baja. Exporta `.glb` animados y hojas de sprites.
+
+Columnas: realista, anime, low-poly, vóxel, retro y neón.
+
+![Los 15 modelos en seis estilos 3D](docs/estilos.png)
+
 ## Instalación
 
 Copia las carpetas de `skills/` en `~/.claude/skills/` y abre una sesión nueva. Cópialas todas: las demás usan la plantilla de `crear-modelo`.
