@@ -1,10 +1,10 @@
 ---
 name: crear-modelo
-description: Crea modelos 3D para juegos de navegador con three.js (naves, vehículos, torretas, armas, objetos, robots), haciendo preguntas paso a paso y entregando .glb animado, visor y código de integración. Úsala cuando el usuario escriba /crear-modelo o pida crear un modelo 3D para su juego.
+description: Crea modelos 3D (naves, vehículos, torretas, armas, objetos) y personajes pixel art 2.5D para juegos de navegador con three.js, haciendo preguntas paso a paso y entregando .glb u hojas de sprites animadas, visor y código de integración. Úsala cuando el usuario escriba /crear-modelo o pida un modelo, personaje o sprite para su juego.
 argument-hint: "[idea del modelo]"
 ---
 
-# Crear modelo 3D paso a paso
+# Crear modelos y personajes paso a paso
 
 Habla en el idioma del usuario. Lo que venga en `$ARGUMENTS` es la idea inicial: no preguntes lo que ya esté dicho.
 
@@ -13,9 +13,11 @@ Habla en el idioma del usuario. Lo que venga en `$ARGUMENTS` es la idea inicial:
 No escribas código antes de terminar. El usuario siempre puede escribir su propia respuesta en "Other".
 
 **Paso 1 — Qué es**
-- ¿Un modelo de qué? Nave o avión / Vehículo terrestre / Arma o torreta / Objeto o escenario
+- ¿Un modelo de qué? Personaje / Nave o avión / Vehículo terrestre / Arma, torreta u objeto
 - ¿Qué estilo? Realista (chapa, reflejos) / Low-poly / Caricatura / Neón futurista
 - ¿Cuántas variantes? 1 / 2 / 3
+
+Si piden pixel art, sprites, 2D o 2.5D, deja estas preguntas y sigue la sección **Sprites pixel art**.
 
 **Paso 2 — Qué hará** (`multiSelect: true`; adapta las opciones al tipo de modelo)
 - ¿Lo quieres animado? Sí / No, estático
@@ -68,3 +70,24 @@ Al terminar, apaga el servidor y borra la configuración que hayas creado.
 2. El visor como artifact privado. Los artifacts no descargan `.glb` sueltos: declara la capacidad `downloads` (la plantilla ya entrega un `.zip`).
 3. Un ejemplo corto con `GLTFLoader` y `AnimationMixer`, con los nombres reales de las animaciones.
 4. Qué comprobaste y qué no.
+
+## Sprites pixel art (personajes 2.5D)
+
+La plantilla está en `sprites/`: `motor.js` (muñeco 3D pintado a pixel art con contorno, 4 direcciones, 9 animaciones, aura), `sprite2d5.js` (clase para three.js), `index.html` (demo jugable con descarga .zip) y `generar.mjs` (escribe PNG + JSON con Node). Trae tres personajes de ejemplo: guerrero, maga y arquero.
+
+**Preguntas** (con AskUserQuestion, sin repetir lo ya dicho):
+1. ¿Sprites sobre un mundo 3D (recomendado) / modelos 3D de cubitos / ambos? ¿Qué personajes? (ofrece tríos) ¿Cuántos?
+2. Animaciones (`multiSelect`): reposo y caminar / atacar / daño y caer / correr y saltar / cargar poder con aura.
+3. Direcciones: 4 (por defecto) / solo de lado. Tamaño: 64x64 es lo que da la plantilla; 48 o 96 obligan a reescalar las medidas del muñeco.
+4. Colores (3 combinaciones) y prompt libre ("Nada más" / "Voy a escribirlo").
+
+**Construir:** copia los cuatro archivos a la carpeta de trabajo. Cambia `PERSONAJES` en `motor.js` (nombre, clase, grito, materiales de 4 tonos + contorno, colores del aura, `peinado`: picos/largo/coleta, `arma`: espada/baston/arco, `sombrero`, `tunica`, `hombreras`, `carcaj`). Un arma o rasgo nuevo se añade en `construir`; una animación nueva, en `ANIMACIONES` y `pose`. Ajusta en `index.html` el título, la descripción y los tonos de `voz`.
+
+Antes de dibujar, mira la biblioteca de Patch (`pch assets search "<sustantivo>" --type sprite`) si el proyecto usa Patch; si nada sirve, dilo en una línea y dibuja a medida.
+
+**Probar** (obligatorio):
+1. `node generar.mjs muestra <carpeta-temporal>` y **mira las láminas** (`vistas`, `carga`, `<quien>-abajo`, `<quien>-lado`): la cara se ve de frente y de perfil, nada se sale del cuadro (sobre todo al caer y al cargar), ningún pelo o arma tapa el rostro.
+2. `node generar.mjs` para escribir las hojas.
+3. Demo en el servidor temporal: consola sin errores, caminar, atacar, cargar poder y el .zip.
+
+**Entregar:** los PNG y JSON, la demo como artifact privado (`index.html`, `motor.js`, `sprite2d5.js`, con la capacidad `downloads`), un ejemplo corto con `Sprite25D` y qué comprobaste y qué no. Si piden un grito o una transformación al estilo de una serie conocida, haz el efecto genérico con diseño propio y dilo.

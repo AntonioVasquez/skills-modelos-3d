@@ -1,6 +1,6 @@
 # Skills de Claude Code para modelos 3D
 
-Seis comandos para crear modelos 3D para juegos de navegador con three.js, con animaciones y exportación a `.glb`.
+Seis comandos para crear modelos 3D y personajes pixel art 2.5D para juegos de navegador con three.js, con animaciones, exportación a `.glb` y hojas de sprites.
 
 | Comando | Para qué sirve |
 |---|---|
@@ -38,6 +38,14 @@ Morro en T y dos góndolas laterales.
 ![Pez Martillo](docs/martillo.png)
 
 ![Pez Martillo en movimiento](docs/martillo.gif)
+
+## Personajes pixel art 2.5D
+
+`/crear-modelo` también crea personajes: hojas de sprites de 64x64 en 4 direcciones (reposo, caminar, correr, saltar, atacar, daño, caer, cargar poder y aura), con una demo jugable y la clase `Sprite25D` para three.js. La plantilla está en `skills/crear-modelo/sprites/`.
+
+![Guerrero, maga y arquero en cuatro direcciones](docs/sprites.png)
+
+![Carga de poder con aura](docs/carga-de-poder.gif)
 
 ## Instalación
 
