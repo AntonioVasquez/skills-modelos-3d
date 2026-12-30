@@ -21,7 +21,7 @@
 <div id="flash"></div>
 <div id="lugar">Arenalba</div>
 <div id="menu"></div>
-<div id="ayuda">Moverse: WASD o flechas · Correr: mayús · Rayo: R · Viento: V · Haz clic para activar el sonido</div>
+<div id="ayuda">Moverse: WASD, flechas o clic en el suelo · Correr: mayús · Rayo: R · Viento: V · Haz clic para activar el sonido</div>
 <script type="module">
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
@@ -77,16 +77,22 @@ const reflejo = new Reflector(new THREE.PlaneGeometry(MITAD * 2, MITAD * 2), {
         }
         vec2 rizo = vec2(sin(w.y * 6.0 + tiempo * 3.0) + sin(w.x * 3.0 - tiempo * 4.0), sin(w.x * 7.0 - viento * tiempo * 5.0)) * 0.0022;
         vec4 p = vUv; p.xy += (rizo + onda * 0.015) * p.w;
-        vec3 c = texture2DProj(tDiffuse, p).rgb * vec3(0.82, 0.86, 1.0) + vec3(0.05, 0.05, 0.09);
-        c += vec3(0.55, 0.6, 0.75) * aro * (0.25 + charco * 0.5) + flash * 0.18;
-        float alfa = mix(0.07, 0.58, charco) + aro * 0.35 * lluvia;
-        gl_FragColor = vec4(c, alfa);
+        vec3 c = texture2DProj(tDiffuse, p).rgb;
+        // el cielo morado se refleja casi gris; las luces cálidas conservan su color
+        float gris = dot(c, vec3(0.3, 0.6, 0.1));
+        c = mix(c, vec3(gris), smoothstep(-0.02, 0.06, c.b - c.r) * 0.9);
+        // alfa oscurece el suelo mojado; lo reflejado se suma encima (color premultiplicado)
+        float oscuro = mix(0.14, 0.5, charco);
+        float espejo = mix(0.08, 0.78, charco);
+        float orilla = charco * (1.0 - charco) * 4.0;          // filo de luz en el borde del agua
+        vec3 luz = c * espejo + vec3(orilla * 0.035 + aro * (0.05 + charco * 0.13) + flash * 0.07 * (0.3 + charco));
+        gl_FragColor = vec4(luz, oscuro);
         #include <colorspace_fragment>
       }`,
   },
 });
 reflejo.rotation.x = -Math.PI / 2; reflejo.position.y = 0.015;
-reflejo.material.transparent = true; reflejo.material.depthWrite = false;
+reflejo.material.transparent = true; reflejo.material.premultipliedAlpha = true; reflejo.material.depthWrite = false;
 reflejo.material.uniforms.mascara.value = mundo.charcos;
 escena.add(reflejo);
 
@@ -341,16 +347,26 @@ boton('Sonido: sí', b => { mudo = !mudo; if (ganancia) ganancia.gain.value = mu
 ponerHeroe(quien);
 
 const TECLAS = { KeyW: 'arriba', ArrowUp: 'arriba', KeyS: 'abajo', ArrowDown: 'abajo', KeyA: 'izquierda', ArrowLeft: 'izquierda', KeyD: 'derecha', ArrowRight: 'derecha' };
-const pulsadas = new Set(); let corre = false;
+const pulsadas = new Set(); let corre = false, destino = null;
+const rayoRaton = new THREE.Raycaster(), suelo = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), punto = new THREE.Vector2();
+const POR_TECLA = { w: 'arriba', s: 'abajo', a: 'izquierda', d: 'derecha' };
+const direccion = ev => TECLAS[ev.code] ?? TECLAS[ev.key] ?? POR_TECLA[ev.key?.toLowerCase()];
+renderer.domElement.addEventListener('pointerdown', ev => {
+  window.focus();
+  const r = renderer.domElement.getBoundingClientRect();
+  punto.set((ev.clientX - r.left) / r.width * 2 - 1, 1 - (ev.clientY - r.top) / r.height * 2);
+  rayoRaton.setFromCamera(punto, camara);
+  destino = rayoRaton.ray.intersectPlane(suelo, new THREE.Vector3());
+});
 addEventListener('keydown', ev => {
   sonar(); corre = ev.shiftKey;
-  if (TECLAS[ev.code]) pulsadas.add(TECLAS[ev.code]);
+  if (direccion(ev)) pulsadas.add(direccion(ev));
   else if (ev.code === 'KeyR') lanzarRayo();
   else if (ev.code === 'KeyV') { if (!ev.repeat) cambiarViento(); }
   else return;
   ev.preventDefault();
 });
-addEventListener('keyup', ev => { corre = ev.shiftKey; pulsadas.delete(TECLAS[ev.code]); });
+addEventListener('keyup', ev => { corre = ev.shiftKey; pulsadas.delete(direccion(ev)); });
 addEventListener('pointerdown', sonar);
 addEventListener('blur', () => pulsadas.clear());
 
@@ -371,9 +387,17 @@ function paso(dt) {
   if (botonViento.textContent !== rotulo) botonViento.textContent = rotulo;
 
   const mx = pulsadas.has('derecha') - pulsadas.has('izquierda'), mz = pulsadas.has('abajo') - pulsadas.has('arriba');
-  if (mx || mz) {
-    const n = Math.hypot(mx, mz), v = (corre ? 5.6 : 3.4) * (1 + mx * viento * 0.12);     // a favor o en contra avanzar(pos, mx / n * v * dt, mz / n * v * dt);
-    heroe.poner(corre ? 'correr' : 'caminar', mz && !mx ? haciaDir(0, mz) : haciaDir(mx, 0));
+  if (mx || mz) destino = null;
+  let dx = mx, dz = mz;
+  if (destino) {                                  // caminar hacia donde se hizo clic
+    dx = destino.x - pos.x; dz = destino.z - pos.z;
+    if (Math.hypot(dx, dz) < 0.2) { destino = null; dx = dz = 0; }
+  }
+  if (dx || dz) {
+    const n = Math.hypot(dx, dz), v = (corre ? 5.6 : 3.4) * (1 + dx / n * viento * 0.12);
+    // a favor del viento se avanza algo más rápido y en contra algo menos
+    if (!avanzar(pos, dx / n * v * dt, dz / n * v * dt)) destino = null;
+    heroe.poner(corre ? 'correr' : 'caminar', haciaDir(dx, dz));
   } else heroe.poner('reposo');
   heroe.objeto.position.copy(pos);
   for (const b of bichos) {

@@ -88,7 +88,7 @@ export function pueblo() {
   const charcos = textura(256, 256, (x, y) => {
     const wx = x / 256 * 40 - 20, wz = y / 256 * 40 - 20;
     const v = ruido(wx / 2.1 + 3, wz / 1.5 + 8) * 0.75 + ruido(wx * 1.4, wz * 1.4) * 0.25;
-    const t = Math.max(0, Math.min(1, (v - 0.54) / 0.09));
+    const t = Math.max(0, Math.min(1, (v - 0.56) / 0.11));
     return [t * 255 | 0, 0, 0];
   }, false);
   charcos.colorSpace = THREE.NoColorSpace; charcos.magFilter = charcos.minFilter = THREE.LinearFilter; charcos.generateMipmaps = false;
