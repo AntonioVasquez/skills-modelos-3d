@@ -47,6 +47,20 @@ Morro en T y dos góndolas laterales.
 
 ![Carga de poder con aura](docs/carga-de-poder.gif)
 
+## Modelos incluidos
+
+| Carpeta | Contenido |
+|---|---|
+| [`modelos/naves`](modelos/naves) | Cernícalo, Mantarraya y Pez Martillo en `.glb`, con su visor |
+| [`modelos/gatos`](modelos/gatos) | Mandarina, Carbón y Nube en `.glb`, con su visor |
+| [`modelos/heroes-pixel`](modelos/heroes-pixel) | Guerrero, maga y arquero: hojas PNG + JSON, demo 2.5D y `Sprite25D` |
+
+Los visores cargan three.js de internet y necesitan un servidor local; desde la carpeta que quieras ver:
+
+```bash
+python -m http.server 8000 --bind 127.0.0.1
+```
+
 ## Instalación
 
 Copia las carpetas de `skills/` en `~/.claude/skills/` y abre una sesión nueva. Cópialas todas: las demás usan la plantilla de `crear-modelo`.

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Héroes pixel 2.5D</title>
+<meta name="claude:search" content="Sprites pixel art 2.5D de guerrero, maga y arquero con carga de poder, para juegos three.js">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#1c2233;color:#eef1ff;font:14px/1.4 system-ui,sans-serif}
+  canvas{display:block}
+  #escena{position:fixed;inset:0}
+  .panel{position:fixed;background:#141a2bdd;border:2px solid #56628f;border-radius:6px;padding:8px}
+  #arriba{top:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  button{font:inherit;color:inherit;background:#2b3454;border:2px solid #56628f;border-radius:4px;padding:5px 10px;cursor:pointer}
+  button.activo{background:#c99318;border-color:#ffe58a;color:#1c1400}
+  button:disabled{opacity:.5}
+  #vistas{right:8px;bottom:8px;display:grid;grid-template-columns:repeat(4,96px);gap:4px;text-align:center;font-size:12px}
+  #vistas canvas{width:96px;height:96px;image-rendering:pixelated;background:#2e3448;border-radius:4px}
+  #ayuda{left:8px;bottom:8px;max-width:300px;font-size:12px}
+  #grito{position:fixed;transform:translate(-50%,-100%);font:900 30px/1 system-ui;color:#fff;text-shadow:-2px 0 #000,2px 0 #000,0 -2px #000,0 2px #000,3px 3px 0 #000;pointer-events:none;display:none;white-space:nowrap}
+  #cargando{position:fixed;inset:0;display:grid;place-items:center;background:#1c2233}
+  @media (max-width:760px){#vistas{grid-template-columns:repeat(4,64px)}#vistas canvas{width:64px;height:64px}#ayuda{display:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="escena"></div>
+<div class="panel" id="arriba"></div>
+<div class="panel" id="ayuda">Flechas o WASD: mover · Mayús: correr · Espacio: saltar · J: atacar · L: cargar poder · H: daño · F: caer · 1, 2, 3: cambiar de héroe</div>
+<div class="panel" id="vistas"></div>
+<div id="grito"></div>
+<div id="cargando">Dibujando sprites…</div>
+<script type="module">
+import * as THREE from 'three';
+import { PERSONAJES, ANIMACIONES, DIRECCIONES, LADO, hoja } from './motor.js';
+import { Sprite25D } from './sprite2d5.js';
+
+const quienes = Object.keys(PERSONAJES), hojas = {}, heroes = {};
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setSize(innerWidth, innerHeight);
+document.getElementById('escena').append(renderer.domElement);
+const escena = new THREE.Scene();
+escena.background = new THREE.Color('#1c2233');
+escena.fog = new THREE.Fog('#1c2233', 22, 40);
+const camara = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
+escena.add(new THREE.HemisphereLight('#cfe0ff', '#3a2c20', 1.4));
+const sol = new THREE.DirectionalLight('#fff0d0', 1.6); sol.position.set(-5, 8, 4); escena.add(sol);
+
+// suelo de baldosas y decorado
+function textura(px, pintar) {
+  const c = document.createElement('canvas'); c.width = c.height = px; pintar(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+let semilla = 7; const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
+const pasto = textura(64, g => {
+  g.fillStyle = '#4e7d46'; g.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 700; i++) { g.fillStyle = ['#5c9050', '#44703f', '#6aa257'][i % 3]; g.fillRect(azar() * 64 | 0, azar() * 64 | 0, 1, 2); }
+});
+pasto.wrapS = pasto.wrapT = THREE.RepeatWrapping; pasto.repeat.set(14, 14);
+const suelo = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ map: pasto }));
+suelo.rotation.x = -Math.PI / 2; escena.add(suelo);
+const plano = color => new THREE.MeshLambertMaterial({ color, flatShading: true });
+function poner(geo, color, x, y, z, ry = 0) { const m = new THREE.Mesh(geo, plano(color)); m.position.set(x, y, z); m.rotation.y = ry; escena.add(m); return m; }
+for (let i = 0; i < 26; i++) {
+  const a = i / 26 * Math.PI * 2, r = 9 + azar() * 4, x = Math.cos(a) * r, z = Math.sin(a) * r * 0.7 - 2;
+  if (z > 3) continue;
+  poner(new THREE.CylinderGeometry(0.18, 0.24, 0.9, 6), '#6b4a30', x, 0.45, z);
+  poner(new THREE.ConeGeometry(1.0, 2.0, 7), '#2f6b45', x, 1.7, z, azar());
+  poner(new THREE.ConeGeometry(0.75, 1.5, 7), '#3f8452', x, 2.6, z, azar());
+}
+for (let i = 0; i < 14; i++) poner(new THREE.DodecahedronGeometry(0.2 + azar() * 0.3), '#8b90a8', (azar() - 0.5) * 16, 0.15, (azar() - 0.7) * 10, azar() * 3);
+for (const x of [-5.5, 5.5]) { poner(new THREE.CylinderGeometry(0.35, 0.45, 2.6, 8), '#a8acc4', x, 1.3, -3.5); poner(new THREE.OctahedronGeometry(0.45), '#7ff4ff', x, 3.2, -3.5); }
+
+// sprites
+await new Promise(r => setTimeout(r, 30));
+quienes.forEach((q, i) => {
+  const h = hoja(q), c = document.createElement('canvas');
+  c.width = h.ancho; c.height = h.alto;
+  c.getContext('2d').putImageData(new ImageData(h.datos, h.ancho, h.alto), 0, 0);
+  hojas[q] = { ...h, lienzo: c };
+  const s = new Sprite25D(THREE, new THREE.CanvasTexture(c), h.atlas, 3);
+  s.objeto.position.set((i - 1) * 2.6, 0, 0);
+  s.alTerminar = anim => {
+    if (anim === 'cargar') s.poner('aura');
+    else if (anim !== 'caer') s.poner('reposo');
+  };
+  escena.add(s.objeto); heroes[q] = s;
+  const sombra = new THREE.Mesh(new THREE.CircleGeometry(0.5, 16), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false }));
+  sombra.rotation.x = -Math.PI / 2; sombra.scale.y = 0.55; sombra.position.y = 0.01; s.objeto.add(sombra);
+});
+document.getElementById('cargando').remove();
+
+let actual = quienes[0], vista = 'reposo', temblor = 0, audio = null;
+const teclas = new Set(), grito = document.getElementById('grito');
+
+function voz(q) {                                     // grito sintetizado: sierra con dos formantes
+  audio ??= new AudioContext(); audio.resume();
+  const t = audio.currentTime, base = { guerrero: 165, maga: 330, arquero: 220 }[q] ?? 200;
+  const o = audio.createOscillator(), vib = audio.createOscillator(), prof = audio.createGain(), g = audio.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(base, t); o.frequency.exponentialRampToValueAtTime(base * 1.9, t + 0.9);
+  vib.frequency.value = 9; prof.gain.value = base * 0.05; vib.connect(prof).connect(o.frequency);
+  g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.35); g.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
+  for (const f of [750, 1180]) { const b = audio.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 6; o.connect(b).connect(g); }
+  g.connect(audio.destination); o.start(t); vib.start(t); o.stop(t + 1.7); vib.stop(t + 1.7);
+}
+
+function accion(anim) {
+  const s = heroes[actual];
+  if (anim === 'reposo') grito.style.display = 'none';
+  s.poner(anim, s.dir, true);
+  if (anim === 'cargar') voz(actual);
+  vista = anim; marcar();
+}
+
+const barra = document.getElementById('arriba');
+const boton = (texto, alPulsar, datos = {}) => {
+  const b = document.createElement('button'); b.textContent = texto; Object.assign(b.dataset, datos);
+  b.onclick = () => { alPulsar(); b.blur(); }; barra.append(b); return b;
+};
+quienes.forEach((q, i) => boton(`${i + 1} · ${PERSONAJES[q].nombre} (${PERSONAJES[q].clase})`, () => elegir(q), { quien: q }));
+const nombres = { reposo: 'Reposo', caminar: 'Caminar', correr: 'Correr', saltar: 'Saltar', atacar: 'Atacar', dano: 'Daño', caer: 'Caer', cargar: '⚡ Cargar poder', aura: 'Aura' };
+for (const a of Object.keys(ANIMACIONES)) boton(nombres[a], () => accion(a), { anim: a });
+function marcar() { for (const b of barra.children) b.classList.toggle('activo', b.dataset.quien === actual || b.dataset.anim === vista); }
+function elegir(q) { actual = q; grito.style.display = 'none'; vista = heroes[q].anim; marcar(); }
+
+const contenedor = document.getElementById('vistas');
+const minis = DIRECCIONES.map(d => {
+  const caja = document.createElement('div'), c = document.createElement('canvas');
+  c.width = c.height = LADO; caja.append(c, d); contenedor.append(caja); return c.getContext('2d');
+});
+
+// descarga: en un artifact pasa por claude.use; abierto en tu equipo, baja directamente
+const enArtifact = Boolean(window.claude?.use);
+let descargas = null;
+const bajar = boton('Descargar todo (.zip)', async () => {
+  try {
+    const { zipSync, strToU8 } = await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js');
+    const archivos = {};
+    for (const q of quienes) {
+      const png = await new Promise(r => hojas[q].lienzo.toBlob(r, 'image/png'));
+      archivos[`${q}.png`] = new Uint8Array(await png.arrayBuffer());
+      archivos[`${q}.json`] = strToU8(JSON.stringify(hojas[q].atlas, null, 1));
+    }
+    for (const f of ['sprite2d5.js', 'motor.js']) archivos[f] = new Uint8Array(await (await fetch(f)).arrayBuffer());
+    const data = zipSync(archivos);
+    if (descargas) await descargas.save({ filename: 'heroes-pixel.zip', data });
+    else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([data], { type: 'application/zip' })); a.download = 'heroes-pixel.zip'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+  } catch (e) { if (e?.code !== 'declined') bajar.textContent = 'No se pudo descargar'; }
+});
+if (enArtifact) { bajar.hidden = true; window.claude.use('downloads').then(d => { descargas = d; bajar.hidden = !d; }); }
+
+const acciones = { Space: 'saltar', KeyJ: 'atacar', KeyL: 'cargar', KeyH: 'dano', KeyF: 'caer' };
+addEventListener('keydown', e => {
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (e.repeat) return;
+  teclas.add(e.code);
+  if (acciones[e.code]) accion(acciones[e.code]);
+  const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (n >= 0) elegir(quienes[n]);
+});
+addEventListener('keyup', e => teclas.delete(e.code));
+addEventListener('blur', () => teclas.clear());
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix(); });
+
+const reloj = new THREE.Clock(), mira = new THREE.Vector3();
+function paso(dt) {
+  const s = heroes[actual];
+  const x = (teclas.has('ArrowRight') || teclas.has('KeyD')) - (teclas.has('ArrowLeft') || teclas.has('KeyA'));
+  const z = (teclas.has('ArrowDown') || teclas.has('KeyS')) - (teclas.has('ArrowUp') || teclas.has('KeyW'));
+  const corre = teclas.has('ShiftLeft') || teclas.has('ShiftRight');
+  const libre = ['reposo', 'caminar', 'correr', 'aura'].includes(s.anim) || (s.anim === 'caer' && s.terminado);
+  if ((x || z) && (libre || s.anim === 'saltar')) {
+    const v = (corre ? 5 : 2.8) * dt / Math.hypot(x, z);
+    s.objeto.position.x = THREE.MathUtils.clamp(s.objeto.position.x + x * v, -8, 8);
+    s.objeto.position.z = THREE.MathUtils.clamp(s.objeto.position.z + z * v, -5, 4);
+    const dir = x ? (x > 0 ? 'derecha' : 'izquierda') : z > 0 ? 'abajo' : 'arriba';
+    if (s.anim === 'saltar') s.dir = dir; else { s.poner(corre ? 'correr' : 'caminar', dir); vista = s.anim; marcar(); }
+  } else if (s.moviendo && !(x || z) && (s.anim === 'caminar' || s.anim === 'correr')) {
+    s.poner('reposo'); vista = 'reposo'; marcar();
+  }
+  s.moviendo = Boolean(x || z);
+  for (const q of quienes) heroes[q].actualizar(dt, camara);
+
+  // grito, temblor y cámara
+  const cargando = s.anim === 'cargar' && s.cuadro >= 3 || s.anim === 'aura' && s.tiempo < 0.6;
+  temblor = cargando ? (s.cuadro >= 6 ? 0.07 : 0.03) : 0;
+  const p = s.objeto.position;
+  mira.lerp(new THREE.Vector3(p.x * 0.6, 0.9, p.z * 0.5), 1 - Math.exp(-dt * 5));
+  camara.position.set(mira.x + (Math.random() - 0.5) * temblor, mira.y + 6 + (Math.random() - 0.5) * temblor, mira.z + 12);
+  camara.lookAt(mira);
+  if (cargando) {
+    const v = new THREE.Vector3(p.x, 2.6, p.z).project(camara);
+    grito.textContent = PERSONAJES[actual].grito;
+    grito.style.cssText = `display:block;left:${(v.x + 1) / 2 * innerWidth}px;top:${Math.max(110, (1 - v.y) / 2 * innerHeight)}px`;
+  } else grito.style.display = 'none';
+
+  // las cuatro vistas del héroe elegido
+  const a = hojas[actual].atlas.animaciones[s.anim], i = s.cuadro;
+  DIRECCIONES.forEach((d, k) => {
+    minis[k].clearRect(0, 0, LADO, LADO);
+    minis[k].drawImage(hojas[actual].lienzo, i * LADO, a.filas[d] * LADO, LADO, LADO, 0, 0, LADO, LADO);
+  });
+  renderer.render(escena, camara);
+}
+renderer.setAnimationLoop(() => paso(Math.min(reloj.getDelta(), 0.05)));
+marcar();
+window.demo = { heroes, hojas, accion, elegir, paso, teclas };
+</script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+{
+ "personaje": "Dorián",
+ "clase": "Guerrero",
+ "cuadro": 64,
+ "ancla": [
+  32,
+  59
+ ],
+ "ancho": 768,
+ "alto": 2304,
+ "direcciones": [
+  "abajo",
+  "izquierda",
+  "derecha",
+  "arriba"
+ ],
+ "animaciones": {
+  "reposo": {
+   "cuadros": 4,
+   "fps": 5,
+   "bucle": true,
+   "filas": {
+    "abajo": 0,
+    "izquierda": 1,
+    "derecha": 2,
+    "arriba": 3
+   }
+  },
+  "caminar": {
+   "cuadros": 8,
+   "fps": 10,
+   "bucle": true,
+   "filas": {
+    "abajo": 4,
+    "izquierda": 5,
+    "derecha": 6,
+    "arriba": 7
+   }
+  },
+  "correr": {
+   "cuadros": 8,
+   "fps": 14,
+   "bucle": true,
+   "filas": {
+    "abajo": 8,
+    "izquierda": 9,
+    "derecha": 10,
+    "arriba": 11
+   }
+  },
+  "saltar": {
+   "cuadros": 6,
+   "fps": 10,
+   "bucle": false,
+   "filas": {
+    "abajo": 12,
+    "izquierda": 13,
+    "derecha": 14,
+    "arriba": 15
+   }
+  },
+  "atacar": {
+   "cuadros": 6,
+   "fps": 12,
+   "bucle": false,
+   "filas": {
+    "abajo": 16,
+    "izquierda": 17,
+    "derecha": 18,
+    "arriba": 19
+   }
+  },
+  "dano": {
+   "cuadros": 3,
+   "fps": 9,
+   "bucle": false,
+   "filas": {
+    "abajo": 20,
+    "izquierda": 21,
+    "derecha": 22,
+    "arriba": 23
+   }
+  },
+  "caer": {
+   "cuadros": 6,
+   "fps": 9,
+   "bucle": false,
+   "filas": {
+    "abajo": 24,
+    "izquierda": 25,
+    "derecha": 26,
+    "arriba": 27
+   }
+  },
+  "cargar": {
+   "cuadros": 12,
+   "fps": 9,
+   "bucle": false,
+   "filas": {
+    "abajo": 28,
+    "izquierda": 29,
+    "derecha": 30,
+    "arriba": 31
+   }
+  },
+  "aura": {
+   "cuadros": 6,
+   "fps": 12,
+   "bucle": true,
+   "filas": {
+    "abajo": 32,
+    "izquierda": 33,
+    "derecha": 34,
+    "arriba": 35
+   }
+  }
+ }
+}
