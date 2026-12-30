@@ -113,6 +113,15 @@ Copia juntos en la carpeta de trabajo: `hd2d/{index.html,escenas.js}`, `sprites/
 - Las capturas de referencia sirven para el ambiente (paleta, luz, cámara); los personajes, mapas y diseños son propios.
 - Di que no iguala un juego comercial con arte hecho a mano. Controles solo de teclado.
 
+### Pueblo, animales y clima
+
+`pueblo/` es un segundo ejemplo HD-2D: pueblo de desierto explorable con casas, pozo, mercado, animales y tormenta. Copia juntos `pueblo/{index.html,pueblo.js,animales.js}`, `sprites/{motor.js,sprite2d5.js}` y `catalogo/estilos.js`. Parte de él para pueblos, aldeas o cualquier escena con fauna o clima.
+
+- **Animales:** `animales.js` genera cuadrúpedos (`cuadrupedo`) y aves (`ave`) con nodos animados y los pasa a sprites; `atlas.unidades` da el tamaño en el mundo y `fuente.pixel` iguala el tamaño de píxel al del héroe. Sus conductas (deambular, seguir, huir, alzar el vuelo) están en `moverBicho`.
+- **Clima:** lluvia, salpicaduras, arena, matojos, rayos con destello, telas y palmeras movidas por `fuerza` y sonido sintetizado.
+- **Charcos con reflejo:** un `Reflector` con sombreador propio y máscara de charcos. Los sprites que miran a cámara no se reflejan: cada uno lleva un doble vertical que solo se ve en el pase del reflejo.
+- El reflejo pinta la escena dos veces: avisa de que en equipos modestos puede ir lento.
+
 ## Enemigos, escenario y objetos
 
 `catalogo/nuevos.js` trae dos ejemplos de cada uno: limo y esqueleto, roble y cabaña, cofre y poción. Cada función devuelve `{escena, clips}` con `THREE.Group`, frente a -Z y pies en y = 0. Úsalos como patrón (`malla`, `nodo`, `clip`) para escribir los nuevos; las animaciones mueven nodos con nombre. Un enemigo lleva como mínimo reposo, atacar y morir.

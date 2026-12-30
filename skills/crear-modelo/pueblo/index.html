@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arenalba bajo la tormenta</title>
+<meta name="claude:search" content="Pueblo de desierto HD-2D explorable con pozo, mercado, animales, lluvia, viento, rayos y reflejos en los charcos">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#f4ecd8;font:13px/1.4 system-ui,sans-serif}
+  canvas{display:block}
+  #menu{position:fixed;top:10px;right:10px;display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:80%}
+  button{font:inherit;color:inherit;background:#14121ccc;border:1px solid #b9a26a;border-radius:4px;padding:4px 10px;cursor:pointer}
+  button.activo{background:#c99318;color:#1c1400}
+  #ayuda{position:fixed;bottom:8px;left:12px;text-shadow:0 1px 2px #000}
+  #lugar{position:fixed;top:10px;left:14px;font:600 20px Georgia,serif;letter-spacing:1px;text-shadow:0 2px 4px #000}
+  #flash{position:fixed;inset:0;background:#dfe6ff;opacity:0;pointer-events:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="flash"></div>
+<div id="lugar">Arenalba</div>
+<div id="menu"></div>
+<div id="ayuda">Moverse: WASD o flechas · Correr: mayús · Rayo: R · Haz clic para activar el sonido</div>
+<script type="module">
+import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { pueblo, MITAD } from './pueblo.js';
+import { ANIMALES } from './animales.js';
+import { hoja, PERSONAJES } from './motor.js';
+import { Sprite25D } from './sprite2d5.js';
+import { hojaPixel } from './estilos.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+document.body.prepend(renderer.domElement);
+const escena = new THREE.Scene(), camara = new THREE.PerspectiveCamera(28, 1, 1, 140);
+const CIELO = new THREE.Color('#3a2a4a'), CIELO_RAYO = new THREE.Color('#aab4e8');
+escena.background = CIELO.clone(); escena.fog = new THREE.Fog(CIELO.clone(), 26, 52);
+
+const cielo = new THREE.HemisphereLight('#b4aadc', '#7a5034', 1.6); escena.add(cielo);
+const sol = new THREE.DirectionalLight('#ffaa6a', 2.1); sol.position.set(-12, 9, 6); sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048); sol.shadow.bias = -0.0006; sol.shadow.normalBias = 0.03;
+Object.assign(sol.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20 }); escena.add(sol);
+const relampago = new THREE.DirectionalLight('#cfd8ff', 0); relampago.position.set(6, 14, 4); escena.add(relampago);
+
+const mundo = pueblo(); escena.add(mundo.grupo);
+
+// ---------- reflejos del agua ----------
+const reflejo = new Reflector(new THREE.PlaneGeometry(MITAD * 2, MITAD * 2), {
+  textureWidth: 1024, textureHeight: 768, clipBias: 0.003,
+  shader: {
+    name: 'Charcos',
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, mascara: { value: null }, tiempo: { value: 0 }, lluvia: { value: 1 }, flash: { value: 0 } },
+    vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying vec2 suelo;
+      void main(){ vUv = textureMatrix * vec4(position,1.0); suelo = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform sampler2D tDiffuse, mascara; uniform float tiempo, lluvia, flash; varying vec4 vUv; varying vec2 suelo;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+      void main(){
+        vec2 w = vec2(suelo.x, 1.0 - suelo.y) * ${(MITAD * 2).toFixed(1)};
+        float charco = texture2D(mascara, vec2(suelo.x, suelo.y)).r;
+        // ondas de las gotas
+        vec2 onda = vec2(0.0); float aro = 0.0;
+        for (int k = 0; k < 3; k++) {
+          vec2 q = w * 2.1 + float(k) * 0.37, c = floor(q), f = fract(q) - 0.5;
+          vec2 d = f - (vec2(h(c), h(c + 7.0)) - 0.5) * 0.5;
+          float fase = fract(tiempo * 1.5 + h(c + 3.0) + float(k) * 0.33), r = length(d);
+          float a = smoothstep(0.045, 0.0, abs(r - fase * 0.32)) * (1.0 - fase) * step(h(c + 11.0), 0.55 * lluvia);
+          aro += a; onda += normalize(d + 0.0001) * a;
+        }
+        vec2 rizo = vec2(sin(w.y * 6.0 + tiempo * 3.0) + sin(w.x * 3.0 - tiempo * 4.0), sin(w.x * 7.0 + tiempo * 2.0)) * 0.0022;
+        vec4 p = vUv; p.xy += (rizo + onda * 0.015) * p.w;
+        vec3 c = texture2DProj(tDiffuse, p).rgb * vec3(0.82, 0.86, 1.0) + vec3(0.05, 0.05, 0.09);
+        c += vec3(0.55, 0.6, 0.75) * aro * (0.25 + charco * 0.5) + flash * 0.18;
+        float alfa = mix(0.07, 0.58, charco) + aro * 0.35 * lluvia;
+        gl_FragColor = vec4(c, alfa);
+        #include <colorspace_fragment>
+      }`,
+  },
+});
+reflejo.rotation.x = -Math.PI / 2; reflejo.position.y = 0.015;
+reflejo.material.transparent = true; reflejo.material.depthWrite = false;
+reflejo.material.uniforms.mascara.value = mundo.charcos;
+escena.add(reflejo);
+
+// ---------- sprites ----------
+const personajes = [];          // todo lo que tiene sprite: héroe, mercader y animales
+const texSombra = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, '#000b'); r.addColorStop(1, '#0000'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+function crear(lienzo, atlas, alto, sombra) {
+  const s = new Sprite25D(THREE, new THREE.CanvasTexture(lienzo), atlas, alto);
+  s.sprite.material.color.set('#e6d8e4');
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(sombra * 2, sombra * 1.4), new THREE.MeshBasicMaterial({ map: texSombra, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.04; m.renderOrder = 2; s.objeto.add(m); s.sombra = m;
+  // doble vertical que solo ve el reflejo (los sprites que miran a cámara no se reflejan)
+  const geo = new THREE.PlaneGeometry(alto, alto * 1.15);
+  geo.translate((0.5 - s.sprite.center.x) * alto, (0.5 - s.sprite.center.y) * alto * 1.15, 0);
+  s.doble = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: s.textura, alphaTest: 0.5, color: '#c8b8cc' }));
+  s.doble.visible = false; s.objeto.add(s.doble);
+  escena.add(s.objeto); personajes.push(s);
+  return s;
+}
+const alReflejar = reflejo.onBeforeRender;
+reflejo.onBeforeRender = function (...a) {
+  for (const s of personajes) { s.doble.visible = true; s.sprite.visible = false; s.sombra.visible = false; }
+  alReflejar.apply(this, a);
+  for (const s of personajes) { s.doble.visible = false; s.sprite.visible = true; s.sombra.visible = true; }
+};
+
+const hojasHeroe = {};
+function humano(quien) {
+  const h = hojasHeroe[quien] ??= (() => {
+    const r = hoja(quien), c = document.createElement('canvas'); c.width = r.ancho; c.height = r.alto;
+    c.getContext('2d').putImageData(new ImageData(r.datos, r.ancho, r.alto), 0, 0);
+    return { lienzo: c, atlas: r.atlas };
+  })();
+  return crear(h.lienzo, h.atlas, 2.7, 0.55);
+}
+const hojasAnimal = {};
+function animal(tipo) {
+  const h = hojasAnimal[tipo] ??= (() => {
+    const fuente = ANIMALES[tipo]();
+    // mismo tamaño de píxel que el héroe (unos 24 por unidad)
+    const t = new THREE.Box3().setFromObject(fuente.escena).getSize(new THREE.Vector3());
+    const dim = Math.max(t.y * 1.2, t.z, t.x * 0.8) * 1.2;
+    fuente.pixel = Math.round(Math.max(28, Math.min(112, dim * 25))) / 64;
+    return { ...hojaPixel(fuente, 'media'), sombra: Math.max(0.16, t.z * 0.36) };
+  })();
+  return crear(h.lienzo, h.atlas, h.atlas.unidades, h.sombra);
+}
+
+// ---------- habitantes ----------
+const libre = (x, z, m = 0.2) => Math.abs(x) < 14 && z > -12 && z < 10 && !mundo.obstaculos.some(o => x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m);
+function avanzar(p, dx, dz, m) { let movio = false; if (libre(p.x + dx, p.z, m)) { p.x += dx; movio = true; } if (libre(p.x, p.z + dz, m)) { p.z += dz; movio = true; } return movio; }
+const VECTOR = { abajo: [0, 1], arriba: [0, -1], izquierda: [-1, 0], derecha: [1, 0] };
+const haciaDir = (x, z) => Math.abs(x) > Math.abs(z) ? (x > 0 ? 'derecha' : 'izquierda') : (z > 0 ? 'abajo' : 'arriba');
+
+const bichos = [];
+function poblar(tipo, x, z, o = {}) {
+  const s = animal(tipo); s.objeto.position.set(x, o.y ?? 0, z); s.poner(o.anim ?? 'reposo', o.dir ?? 'abajo');
+  s.tiempo = Math.random() * 3;
+  const b = { tipo, s, casa: new THREE.Vector3(x, o.y ?? 0, z), meta: null, espera: Math.random() * 2, susto: 0, vuelo: 0, ...o };
+  bichos.push(b); return b;
+}
+poblar('camello', -4.9, -0.4, { anim: 'comer', dir: 'derecha', quieto: true });
+poblar('camello', 8.2, -2.9, { anim: 'reposo', dir: 'izquierda', quieto: true });
+for (const [x, z] of [[-8.5, 1.5], [-6.5, 4], [-9.5, 5]]) poblar('cabra', x, z, { radio: 2.5, vel: 0.8 });
+for (const [x, z] of [[5.5, 2.5], [7, 1.6], [4.5, 3.8], [8, 3], [-3.5, 4.5]]) poblar(x > 6 || x < 0 ? 'gallina_roja' : 'gallina', x, z, { radio: 2, vel: 1.2, miedo: 1.8 });
+const perro = poblar('perro', 1.5, 3, { sigue: true, vel: 4.4 });
+poblar('gato', 6.55, -0.2, { dir: 'abajo', quieto: true });
+// posados donde se ven: tejadillo del pozo, casas bajas y el poste de la ropa
+[[-2.2, 2.75, -1.2], [-9.4, 3.3, -5.1], [12.4, 3.1, -3], [-12, 3, 1.2]].forEach(([x, y, z], i) => poblar('buitre', x, z, { y, percha: true, dir: i % 2 ? 'izquierda' : 'derecha' }));
+// el gato no comparte sitio con nada: refugiado junto al puesto
+const mercader = humano('maga'); mercader.objeto.position.set(1.45, 0, -0.6);
+
+const pos = new THREE.Vector3(0.5, 0, 2.6), mira = pos.clone();
+let heroe = null, quien = 'guerrero';
+function ponerHeroe(q) {
+  if (heroe) { escena.remove(heroe.objeto); personajes.splice(personajes.indexOf(heroe), 1); }
+  quien = q; heroe = humano(q); heroe.objeto.position.copy(pos);
+  for (const b of menu.children) b.classList.toggle('activo', b.dataset.quien === q);
+}
+
+function moverBicho(b, dt, t) {
+  const p = b.s.objeto.position;
+  b.susto = Math.max(0, b.susto - dt);
+  if (b.percha) {                               // los buitres alzan el vuelo con los truenos
+    if (b.vuelo > 0) {
+      b.vuelo = Math.max(0, b.vuelo - dt);
+      const k = 1 - b.vuelo / 6, sube = Math.sin(k * Math.PI), a = k * Math.PI * 2;
+      const nx = b.casa.x + Math.sin(a) * 3.5 * sube, nz = b.casa.z + (1 - Math.cos(a)) * 2 * sube;
+      b.s.poner(b.vuelo > 0 ? 'volar' : 'reposo', haciaDir(nx - p.x || 0.01, nz - p.z));
+      p.set(nx, b.casa.y + sube * 2.4, nz);
+    }
+    b.s.sombra.visible = false;
+    return;
+  }
+  if (b.sigue) {
+    const dx = pos.x - p.x, dz = pos.z - p.z, d = Math.hypot(dx, dz);
+    if (d > 1.7) { const paso = Math.min(b.vel, (d - 1.4) * 3) * dt; const ok = avanzar(p, dx / d * paso, dz / d * paso, 0.15); b.s.poner(ok ? 'caminar' : 'reposo', haciaDir(dx, dz)); }
+    else b.s.poner('reposo', haciaDir(dx, dz));
+    return;
+  }
+  if (b.quieto) {
+    b.espera -= dt;
+    if (b.tipo === 'camello' && b.espera < 0) { b.espera = 3 + Math.random() * 4; b.s.poner(b.s.anim === 'comer' ? 'reposo' : 'comer', b.s.dir); }
+    return;
+  }
+  let vel = b.vel;
+  const huida = b.miedo && Math.hypot(pos.x - p.x, pos.z - p.z) < b.miedo;
+  if (huida || b.susto > 0) {
+    vel *= 2.2;
+    const ax = huida ? p.x - pos.x : Math.sin(b.casa.x * 9 + t * 0.7), az = huida ? p.z - pos.z : Math.cos(b.casa.z * 7 + t * 0.9);
+    const n = Math.hypot(ax, az) || 1; b.meta = new THREE.Vector3(p.x + ax / n * 1.5, 0, p.z + az / n * 1.5);
+  }
+  if (!b.meta) {
+    b.espera -= dt;
+    if (b.espera < 0) {
+      if (Math.random() < 0.45) { b.s.poner('comer'); b.espera = 1.5 + Math.random() * 3; }
+      else b.meta = new THREE.Vector3(b.casa.x + (Math.random() - 0.5) * b.radio * 2, 0, b.casa.z + (Math.random() - 0.5) * b.radio * 2);
+    } else if (b.s.anim === 'caminar') b.s.poner('reposo');
+    return;
+  }
+  const dx = b.meta.x - p.x, dz = b.meta.z - p.z, d = Math.hypot(dx, dz);
+  if (d < 0.15 || !avanzar(p, dx / d * vel * dt, dz / d * vel * dt, 0.15)) { b.meta = null; b.espera = 0.5 + Math.random() * 2; b.s.poner('reposo'); }
+  else b.s.poner('caminar', haciaDir(dx, dz));
+}
+
+// ---------- lluvia, viento y rayos ----------
+const GOTAS = 2600;
+const lluviaGeo = new THREE.BufferGeometry(); const gotas = new Float32Array(GOTAS * 6);
+const semillas = Array.from({ length: GOTAS }, () => [(Math.random() - 0.5) * 34, Math.random() * 12, (Math.random() - 0.5) * 24, 13 + Math.random() * 7]);
+lluviaGeo.setAttribute('position', new THREE.BufferAttribute(gotas, 3));
+const lluvia = new THREE.LineSegments(lluviaGeo, new THREE.LineBasicMaterial({ color: '#b8c8ff', transparent: true, opacity: 0.38, depthWrite: false }));
+lluvia.frustumCulled = false; escena.add(lluvia);
+const SALPICA = 350, salpGeo = new THREE.BufferGeometry(); const salp = new Float32Array(SALPICA * 3), vidaS = new Float32Array(SALPICA);
+salpGeo.setAttribute('position', new THREE.BufferAttribute(salp, 3));
+const salpicaduras = new THREE.Points(salpGeo, new THREE.PointsMaterial({ color: '#cfd8ff', size: 0.07, transparent: true, opacity: 0.7, depthWrite: false }));
+salpicaduras.frustumCulled = false; escena.add(salpicaduras);
+// arena y hojas arrastradas
+const POLVO = 260, polvoGeo = new THREE.BufferGeometry(); const polvo = new Float32Array(POLVO * 6);
+const semPolvo = Array.from({ length: POLVO }, () => [Math.random() * 34, Math.random() ** 2 * 3, (Math.random() - 0.5) * 22, 5 + Math.random() * 6]);
+polvoGeo.setAttribute('position', new THREE.BufferAttribute(polvo, 3));
+const arena = new THREE.LineSegments(polvoGeo, new THREE.LineBasicMaterial({ color: '#d8a868', transparent: true, opacity: 0.45, depthWrite: false }));
+arena.frustumCulled = false; escena.add(arena);
+// matojos rodantes
+const matojos = [0, 1, 2].map(i => {
+  const g = new THREE.Group();
+  for (let k = 0; k < 5; k++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.018, 4, 14), new THREE.MeshStandardMaterial({ color: '#8a6a3a' })); r.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3); r.castShadow = true; g.add(r); }
+  g.position.set(-15 + i * 11, 0.3, 3.5 + i * 1.7); escena.add(g); return g;
+});
+
+let rayo = null, tRayo = 0, proximo = 3, destello = 0, racha = 1;
+function lanzarRayo() {
+  if (rayo) escena.remove(rayo);
+  rayo = new THREE.Group();
+  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color('#dfe4ff').multiplyScalar(4), fog: false });
+  const tramo = (a, b, r) => { const d = b.clone().sub(a), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 4), m); o.position.copy(a).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); rayo.add(o); };
+  let p = new THREE.Vector3(mira.x + (Math.random() - 0.5) * 16, 14, mira.z - 8 - Math.random() * 4);
+  while (p.y > 2.5) {
+    const q = p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, -0.7 - Math.random(), (Math.random() - 0.5) * 0.6));
+    tramo(p, q, 0.06);
+    if (Math.random() < 0.3) tramo(q, q.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, -1 - Math.random(), 0)), 0.022);
+    p = q;
+  }
+  const l = new THREE.PointLight('#bfc8ff', 120, 18); l.position.copy(p); rayo.add(l);
+  escena.add(rayo); tRayo = 0; destello = 1; racha = 1.9;
+  trueno();
+  for (const b of bichos) { if (b.percha && b.vuelo === 0) b.vuelo = 6; if (b.tipo.startsWith('gallina') || b.tipo === 'cabra') b.susto = 1.2; }
+}
+
+// ---------- sonido (sintetizado) ----------
+let audio = null, ganancia = null, mudo = false;
+function ruidoBlanco(seg) { const b = audio.createBuffer(1, audio.sampleRate * seg, audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+function sonar() {
+  if (audio) return;
+  audio = new AudioContext(); ganancia = audio.createGain(); ganancia.gain.value = mudo ? 0 : 1; ganancia.connect(audio.destination);
+  for (const [tipo, f, v] of [['highpass', 1800, 0.035], ['lowpass', 380, 0.09]]) {
+    const s = audio.createBufferSource(); s.buffer = ruidoBlanco(3); s.loop = true;
+    const fl = audio.createBiquadFilter(); fl.type = tipo; fl.frequency.value = f;
+    const g = audio.createGain(); g.gain.value = v;
+    s.connect(fl).connect(g).connect(ganancia); s.start();
+  }
+}
+function trueno() {
+  if (!audio) return;
+  const t = audio.currentTime + 0.25 + Math.random() * 0.4, s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+  s.buffer = ruidoBlanco(3); f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(60, t + 2.5);
+  g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.7, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 2.8);
+  s.connect(f).connect(g).connect(ganancia); s.start(t);
+}
+
+// ---------- imagen ----------
+const compositor = new EffectComposer(renderer);
+compositor.addPass(new RenderPass(escena, camara));
+compositor.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.55, 0.8));
+const lente = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2() } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 texel; varying vec2 vUv;
+    void main(){
+      float r = smoothstep(0.19, 0.5, abs(vUv.y - 0.5)) * 4.0;
+      vec3 c = texture2D(tDiffuse, vUv).rgb; float n = 1.0;
+      if (r > 0.3) for (int i = 1; i <= 16; i++) {
+        float a = float(i) * 2.39996, d = sqrt(float(i) / 16.0) * r;
+        c += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * d * texel).rgb; n += 1.0;
+      }
+      c /= n;
+      c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 1.12);
+      c *= 1.0 - 0.6 * smoothstep(0.38, 0.95, length((vUv - 0.5) * vec2(1.15, 1.0)));
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+});
+compositor.addPass(lente);
+compositor.addPass(new OutputPass());
+function medir() {
+  renderer.setSize(innerWidth, innerHeight);
+  compositor.setPixelRatio(renderer.getPixelRatio()); compositor.setSize(innerWidth, innerHeight);
+  lente.uniforms.texel.value.set(1 / innerWidth, 1 / innerHeight).multiplyScalar(innerHeight / 700);
+  camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix();
+}
+addEventListener('resize', medir); medir();
+
+// ---------- controles ----------
+const menu = document.getElementById('menu');
+function boton(texto, alPulsar, datos = {}) { const b = document.createElement('button'); b.textContent = texto; Object.assign(b.dataset, datos); b.onclick = () => { alPulsar(b); b.blur(); }; menu.append(b); return b; }
+for (const [id, p] of Object.entries(PERSONAJES)) boton(p.nombre, () => ponerHeroe(id), { quien: id });
+let conLluvia = true;
+boton('Lluvia: sí', b => { conLluvia = !conLluvia; lluvia.visible = salpicaduras.visible = conLluvia; b.textContent = `Lluvia: ${conLluvia ? 'sí' : 'no'}`; });
+boton('⚡ Rayo', () => { sonar(); lanzarRayo(); });
+boton('Sonido: sí', b => { mudo = !mudo; if (ganancia) ganancia.gain.value = mudo ? 0 : 1; b.textContent = `Sonido: ${mudo ? 'no' : 'sí'}`; });
+ponerHeroe(quien);
+
+const TECLAS = { KeyW: 'arriba', ArrowUp: 'arriba', KeyS: 'abajo', ArrowDown: 'abajo', KeyA: 'izquierda', ArrowLeft: 'izquierda', KeyD: 'derecha', ArrowRight: 'derecha' };
+const pulsadas = new Set(); let corre = false;
+addEventListener('keydown', ev => {
+  sonar(); corre = ev.shiftKey;
+  if (TECLAS[ev.code]) pulsadas.add(TECLAS[ev.code]);
+  else if (ev.code === 'KeyR') lanzarRayo();
+  else return;
+  ev.preventDefault();
+});
+addEventListener('keyup', ev => { corre = ev.shiftKey; pulsadas.delete(TECLAS[ev.code]); });
+addEventListener('pointerdown', sonar);
+addEventListener('blur', () => pulsadas.clear());
+
+// ---------- bucle ----------
+const reloj = new THREE.Clock(), flash = document.getElementById('flash');
+let tiempo = 0;
+function paso(dt) {
+  tiempo += dt;
+  racha += (1 + Math.sin(tiempo * 0.7) * 0.35 - racha) * dt * 0.8;
+  mundo.fuerza.value = racha;
+
+  const mx = pulsadas.has('derecha') - pulsadas.has('izquierda'), mz = pulsadas.has('abajo') - pulsadas.has('arriba');
+  if (mx || mz) {
+    const n = Math.hypot(mx, mz), v = corre ? 5.6 : 3.4; avanzar(pos, mx / n * v * dt, mz / n * v * dt);
+    heroe.poner(corre ? 'correr' : 'caminar', mz && !mx ? haciaDir(0, mz) : haciaDir(mx, 0));
+  } else heroe.poner('reposo');
+  heroe.objeto.position.copy(pos);
+  for (const b of bichos) moverBicho(b, dt, tiempo);
+
+  mira.lerp(pos, 1 - Math.exp(-5 * dt));
+  const lejos = Math.max(1, 1.25 / camara.aspect);
+  camara.position.set(mira.x, 13.5 * lejos, mira.z + 18.5 * lejos); camara.lookAt(mira.x, 1, mira.z - 0.6);
+  for (const s of personajes) s.actualizar(dt, camara);
+
+  // lluvia inclinada por el viento
+  const incl = 0.22 * racha;
+  semillas.forEach(([x, y, z, v], i) => {
+    const h = 12 - ((12 - y + tiempo * v) % 12), px = mira.x + x - (h - 6) * incl;
+    gotas.set([px, h, mira.z + z, px - incl * 0.5, h + 0.5, mira.z + z], i * 6);
+  });
+  lluviaGeo.attributes.position.needsUpdate = true;
+  for (let i = 0; i < SALPICA; i++) {
+    vidaS[i] -= dt;
+    if (vidaS[i] <= 0) { vidaS[i] = 0.08 + Math.random() * 0.14; salp.set([mira.x + (Math.random() - 0.5) * 26, 0.05, mira.z + (Math.random() - 0.5) * 18], i * 3); }
+    else salp[i * 3 + 1] += dt * 0.6;
+  }
+  salpGeo.attributes.position.needsUpdate = true;
+  semPolvo.forEach(([x, y, z, v], i) => {
+    const px = mira.x - 17 + ((x + tiempo * v * racha) % 34), py = 0.15 + y + Math.sin(tiempo * 3 + i) * 0.2;
+    polvo.set([px, py, mira.z + z, px - 0.14 * racha, py - 0.02, mira.z + z], i * 6);
+  });
+  polvoGeo.attributes.position.needsUpdate = true;
+  matojos.forEach((m, i) => {
+    const v = (2.2 + i * 0.5) * racha; m.position.x += v * dt; m.rotation.z -= v * dt / 0.3;
+    m.position.y = 0.3 + Math.abs(Math.sin(tiempo * (3 + i))) * 0.35;
+    if (m.position.x > mira.x + 17) m.position.x = mira.x - 17;
+  });
+
+  // rayos
+  proximo -= dt;
+  if (proximo <= 0) { lanzarRayo(); proximo = 5 + Math.random() * 7; }
+  tRayo += dt;
+  if (rayo) { rayo.visible = tRayo < 0.09 || (tRayo > 0.14 && tRayo < 0.24); if (tRayo > 0.3) { escena.remove(rayo); rayo = null; } }
+  destello = Math.max(0, destello - dt * 2.6);
+  const f = destello * (tRayo > 0.09 && tRayo < 0.14 ? 0.25 : 1);
+  relampago.intensity = f * 5;
+  escena.background.copy(CIELO).lerp(CIELO_RAYO, f); escena.fog.color.copy(escena.background);
+  flash.style.opacity = (f * f * 0.22).toFixed(3);
+  for (const s of personajes) s.sprite.material.color.set('#e6d8e4').multiplyScalar(1 + f * 0.7);
+  mundo.faroles.forEach((l, i) => { l.intensity = 9 + Math.sin(tiempo * 13 + i * 4) * 1.2 + Math.sin(tiempo * 29 + i) * 0.6; });
+
+  reflejo.material.uniforms.tiempo.value = tiempo;
+  reflejo.material.uniforms.lluvia.value = conLluvia ? 1 : 0;
+  reflejo.material.uniforms.flash.value = f;
+  mundo.actualizar(tiempo);
+}
+renderer.setAnimationLoop(() => { paso(Math.min(reloj.getDelta(), 0.05)); compositor.render(); });
+window.pueblo = { paso, compositor, lanzarRayo, pos, pulsadas, bichos, personajes, mundo };
+</script>
+</body>
+</html>

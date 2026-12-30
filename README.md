@@ -56,6 +56,7 @@ Son **ejemplos** de lo que se ha creado con los comandos, no un catálogo cerrad
 | [`modelos/naves`](modelos/naves) | Cernícalo, Mantarraya y Pez Martillo en `.glb`, con su visor |
 | [`modelos/gatos`](modelos/gatos) | Mandarina, Carbón y Nube en `.glb`, con su visor |
 | [`modelos/hd2d`](modelos/hd2d) | Demo jugable HD-2D: sprites pixel art en escenarios 3D (cueva, ruinas y bosque). Sírvela con un servidor local, por ejemplo `python -m http.server` |
+| [`modelos/pueblo`](modelos/pueblo) | Arenalba: pueblo de desierto HD-2D con pozo, mercado, animales, tormenta y reflejos en los charcos. Sírvelo con un servidor local |
 | [`modelos/dragones`](modelos/dragones) | Brasa (fuego), Escarcha (hielo) y Musgo (bosque) en `.glb`, con vuelo y aliento visible |
 | [`modelos/heroes-pixel`](modelos/heroes-pixel) | Guerrero, maga y arquero: hojas PNG + JSON, demo 2.5D y `Sprite25D` |
 

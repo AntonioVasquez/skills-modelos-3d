@@ -256,7 +256,7 @@ export function hojaPixel(fuente, calidad, cuadros = 8, plano = false) {
   const hondo = plano ? Object.assign(document.createElement('canvas'), { width: hoja.width, height: hoja.height }).getContext('2d', { willReadFrequently: true }) : null;
   const profundidad = new THREE.MeshDepthMaterial();
   if (plano) { cam.near = 40 - mitad * 3; cam.far = 40 + mitad * 3; cam.updateProjectionMatrix(); }
-  const atlas = { cuadro: lado, ancho: hoja.width, alto: hoja.height, ancla: [lado / 2, Math.round(lado / 2 + (centro / (mitad * 2)) * lado)], direcciones: Object.keys(GIROS), animaciones: {} };
+  const atlas = { unidades: mitad * 2, cuadro: lado, ancho: hoja.width, alto: hoja.height, ancla: [lado / 2, Math.round(lado / 2 + (centro / (mitad * 2)) * lado)], direcciones: Object.keys(GIROS), animaciones: {} };
   let fila = 0;
   for (const clip of clips) {
     const info = atlas.animaciones[clip.name] = { cuadros, fps: +(cuadros / clip.duration).toFixed(2), bucle: true, filas: {} };
